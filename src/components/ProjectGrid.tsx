@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, LayoutGrid, List } from "lucide-react";
+import SpotlightCard from "@/components/SpotlightCard";
 import type { ProjectItem } from "@/types/content";
 
 export default function ProjectGrid({
@@ -105,37 +106,39 @@ export default function ProjectGrid({
                   ease: [0.22, 1, 0.36, 1],
                 }}
               >
-                <Link
-                  href={`/projects/${project.slug}`}
-                  className="project-card"
-                  id={`project-card-${project.slug}`}
-                >
-                  <div className="project-thumb">
-                    <img
-                      src={project.coverImageUrl || "/images/project-fintech-web.jpg"}
-                      alt={`${project.title} showcase`}
-                      loading="lazy"
-                    />
-                  </div>
-                  <div className="project-body">
-                    <div className="project-meta-row">
-                      <span className="project-category">{project.category}</span>
-                      <span className="mono-meta">{project.year}</span>
+                <SpotlightCard className="project-spotlight">
+                  <Link
+                    href={`/projects/${project.slug}`}
+                    className="project-card"
+                    id={`project-card-${project.slug}`}
+                  >
+                    <div className="project-thumb">
+                      <img
+                        src={project.coverImageUrl || "/images/project-fintech-web.jpg"}
+                        alt={`${project.title} showcase`}
+                        loading="lazy"
+                      />
                     </div>
-                    <h3 className="project-title">{project.title}</h3>
-                    <p className="project-summary">{project.summary}</p>
-                    <div className="project-tags">
-                      {(project.techStack || []).slice(0, 4).map((tech) => (
-                        <span key={tech} className="tag">
-                          {tech}
-                        </span>
-                      ))}
+                    <div className="project-body">
+                      <div className="project-meta-row">
+                        <span className="project-category">{project.category}</span>
+                        <span className="mono-meta">{project.year}</span>
+                      </div>
+                      <h3 className="project-title">{project.title}</h3>
+                      <p className="project-summary">{project.summary}</p>
+                      <div className="project-tags">
+                        {(project.techStack || []).slice(0, 4).map((tech) => (
+                          <span key={tech} className="tag">
+                            {tech}
+                          </span>
+                        ))}
+                      </div>
+                      <span className="project-footer-link">
+                        View case study <ArrowUpRight size={15} />
+                      </span>
                     </div>
-                    <span className="project-footer-link">
-                      View case study <ArrowUpRight size={15} />
-                    </span>
-                  </div>
-                </Link>
+                  </Link>
+                </SpotlightCard>
               </motion.div>
             ))}
           </AnimatePresence>

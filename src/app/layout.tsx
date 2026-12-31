@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Footer from "@/components/Footer";
+import InteractiveBackground from "@/components/InteractiveBackground";
 import { MotionProvider } from "@/components/MotionPrimitives";
 import Navbar from "@/components/Navbar";
 import { getSiteBundle } from "@/lib/content-service";
@@ -67,11 +68,14 @@ export default async function RootLayout({
         />
       </head>
       <body>
-        <MotionProvider>
-          <Navbar companyName={config.companyName} />
-          <main>{children}</main>
-          <Footer config={config} />
-        </MotionProvider>
+        <InteractiveBackground />
+        <div className="app-foreground">
+          <MotionProvider>
+            <Navbar companyName={config.companyName} />
+            <main>{children}</main>
+            <Footer config={config} />
+          </MotionProvider>
+        </div>
       </body>
     </html>
   );
