@@ -82,9 +82,17 @@ export async function getSiteBundle(): Promise<SiteBundle> {
         db.collection("faqs").where("published", "==", true).get(),
       ]);
 
-    const config: SiteConfig = configSnap.exists
-      ? ({ ...DEFAULT_SITE_CONFIG, ...(configSnap.data() as Partial<SiteConfig>) } as SiteConfig)
-      : DEFAULT_SITE_CONFIG;
+    const incomingConfig = configSnap.exists
+      ? (configSnap.data() as Partial<SiteConfig>)
+      : {};
+    const config: SiteConfig = {
+      ...DEFAULT_SITE_CONFIG,
+      ...incomingConfig,
+      stats: incomingConfig.stats ?? DEFAULT_SITE_CONFIG.stats,
+      processSteps: incomingConfig.processSteps ?? DEFAULT_SITE_CONFIG.processSteps,
+      marqueeItems: incomingConfig.marqueeItems ?? DEFAULT_SITE_CONFIG.marqueeItems,
+      socials: incomingConfig.socials ?? DEFAULT_SITE_CONFIG.socials,
+    };
 
     const services: ServiceItem[] = servicesSnap.docs
       .map((doc) => ({ id: doc.id, ...(doc.data() as Omit<ServiceItem, "id">) }))

@@ -2,7 +2,7 @@
   "entities": {
     "SiteConfig": {
       "title": "Site Configuration",
-      "description": "Company-wide branding, hero copy, contact details, social links, stats, and default SEO metadata editable from the admin panel.",
+      "description": "Company-wide branding, hero copy, section headings/summaries, process steps, marquee items, dynamic social links, stats, and default SEO metadata editable from the admin panel.",
       "type": "object",
       "properties": {
         "companyName": { "type": "string", "maxLength": 80 },
@@ -10,11 +10,33 @@
         "availabilityText": { "type": "string", "maxLength": 100 },
         "availableForWork": { "type": "boolean" },
         "heroHeadline": { "type": "string", "maxLength": 180 },
-        "heroSubheadline": { "type": "string", "maxLength": 420 },
+        "heroSubheadline": { "type": "string", "maxLength": 500 },
+        "heroImageUrl": { "type": "string", "maxLength": 500 },
         "primaryCtaLabel": { "type": "string", "maxLength": 40 },
         "secondaryCtaLabel": { "type": "string", "maxLength": 40 },
-        "aboutHeadline": { "type": "string", "maxLength": 160 },
-        "aboutBio": { "type": "string", "maxLength": 1500 },
+        "marqueeItems": { "type": "array", "maxItems": 20 },
+        "servicesEyebrow": { "type": "string", "maxLength": 60 },
+        "servicesTitle": { "type": "string", "maxLength": 160 },
+        "servicesSubtitle": { "type": "string", "maxLength": 400 },
+        "workflowsEyebrow": { "type": "string", "maxLength": 60 },
+        "workflowsTitle": { "type": "string", "maxLength": 160 },
+        "workflowsSubtitle": { "type": "string", "maxLength": 400 },
+        "workEyebrow": { "type": "string", "maxLength": 60 },
+        "workTitle": { "type": "string", "maxLength": 160 },
+        "workSubtitle": { "type": "string", "maxLength": 400 },
+        "processEyebrow": { "type": "string", "maxLength": 60 },
+        "processTitle": { "type": "string", "maxLength": 160 },
+        "processSteps": { "type": "array", "maxItems": 8 },
+        "testimonialsEyebrow": { "type": "string", "maxLength": 60 },
+        "testimonialsTitle": { "type": "string", "maxLength": 160 },
+        "testimonialsSubtitle": { "type": "string", "maxLength": 400 },
+        "aboutEyebrow": { "type": "string", "maxLength": 60 },
+        "aboutHeadline": { "type": "string", "maxLength": 180 },
+        "aboutBio": { "type": "string", "maxLength": 2500 },
+        "faqEyebrow": { "type": "string", "maxLength": 60 },
+        "faqTitle": { "type": "string", "maxLength": 160 },
+        "ctaHeadline": { "type": "string", "maxLength": 160 },
+        "ctaSubtitle": { "type": "string", "maxLength": 400 },
         "founderName": { "type": "string", "maxLength": 80 },
         "location": { "type": "string", "maxLength": 80 },
         "contactEmail": { "type": "string", "maxLength": 120 },
@@ -22,13 +44,11 @@
         "githubUrl": { "type": "string", "maxLength": 240 },
         "linkedinUrl": { "type": "string", "maxLength": 240 },
         "xUrl": { "type": "string", "maxLength": 240 },
+        "socials": { "type": "array", "maxItems": 15 },
         "seoTitle": { "type": "string", "maxLength": 120 },
         "seoDescription": { "type": "string", "maxLength": 280 },
-        "stats": {
-          "type": "array",
-          "description": "Short key-value proof metrics displayed below the hero."
-        },
-        "updatedAt": { "type": "string", "maxLength": 60 },
+        "stats": { "type": "array", "maxItems": 10 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
         "updatedBy": { "type": "string", "maxLength": 128 }
       },
       "required": [
@@ -50,13 +70,13 @@
         "title": { "type": "string", "maxLength": 100 },
         "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9-]+$" },
         "summary": { "type": "string", "maxLength": 500 },
-        "deliverables": { "type": "array" },
+        "deliverables": { "type": "array", "maxItems": 20 },
         "startingPrice": { "type": "string", "maxLength": 60 },
         "timeline": { "type": "string", "maxLength": 60 },
         "iconKey": { "type": "string", "maxLength": 30 },
-        "sortOrder": { "type": "number" },
+        "sortOrder": { "type": "integer", "minimum": 0, "maximum": 10000 },
         "published": { "type": "boolean" },
-        "updatedAt": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
         "ownerId": { "type": "string", "maxLength": 128 }
       },
       "required": ["title", "slug", "summary", "published", "sortOrder", "updatedAt", "ownerId"]
@@ -75,24 +95,24 @@
         "challenge": { "type": "string", "maxLength": 2000 },
         "solution": { "type": "string", "maxLength": 2000 },
         "impact": { "type": "string", "maxLength": 1200 },
-        "metrics": { "type": "array" },
-        "techStack": { "type": "array" },
+        "metrics": { "type": "array", "maxItems": 12 },
+        "techStack": { "type": "array", "maxItems": 20 },
         "coverImageUrl": { "type": "string", "maxLength": 500 },
         "liveUrl": { "type": "string", "maxLength": 300 },
         "repoUrl": { "type": "string", "maxLength": 300 },
         "featured": { "type": "boolean" },
         "published": { "type": "boolean" },
-        "sortOrder": { "type": "number" },
+        "sortOrder": { "type": "integer", "minimum": 0, "maximum": 10000 },
         "seoTitle": { "type": "string", "maxLength": 120 },
         "seoDescription": { "type": "string", "maxLength": 280 },
-        "updatedAt": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
         "ownerId": { "type": "string", "maxLength": 128 }
       },
       "required": ["title", "slug", "category", "summary", "published", "featured", "sortOrder", "updatedAt", "ownerId"]
     },
     "Testimonial": {
       "title": "Client Testimonial",
-      "description": "Client quote displayed on the marketing site.",
+      "description": "Client quote displayed on the site when approved/published. Public submissions default to published=false pending admin moderation.",
       "type": "object",
       "properties": {
         "authorName": { "type": "string", "maxLength": 80 },
@@ -100,10 +120,11 @@
         "company": { "type": "string", "maxLength": 80 },
         "quote": { "type": "string", "maxLength": 800 },
         "projectTitle": { "type": "string", "maxLength": 120 },
-        "rating": { "type": "number" },
-        "sortOrder": { "type": "number" },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "sortOrder": { "type": "integer", "minimum": 0, "maximum": 10000 },
         "published": { "type": "boolean" },
-        "updatedAt": { "type": "string", "maxLength": 60 },
+        "source": { "type": "string", "enum": ["admin", "public"] },
+        "updatedAt": { "type": "string", "maxLength": 40 },
         "ownerId": { "type": "string", "maxLength": 128 }
       },
       "required": ["authorName", "company", "quote", "published", "sortOrder", "updatedAt", "ownerId"]
@@ -115,9 +136,9 @@
       "properties": {
         "question": { "type": "string", "maxLength": 220 },
         "answer": { "type": "string", "maxLength": 1200 },
-        "sortOrder": { "type": "number" },
+        "sortOrder": { "type": "integer", "minimum": 0, "maximum": 10000 },
         "published": { "type": "boolean" },
-        "updatedAt": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "maxLength": 40 },
         "ownerId": { "type": "string", "maxLength": 128 }
       },
       "required": ["question", "answer", "published", "sortOrder", "updatedAt", "ownerId"]
@@ -136,36 +157,18 @@
         "message": { "type": "string", "maxLength": 3000 },
         "status": { "type": "string", "maxLength": 30 },
         "adminNotes": { "type": "string", "maxLength": 1500 },
-        "createdAt": { "type": "string", "maxLength": 60 },
-        "updatedAt": { "type": "string", "maxLength": 60 }
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
       },
       "required": ["name", "email", "message", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
-    "/siteConfig/{docId}": {
-      "schema": "SiteConfig",
-      "description": "Global editable website configuration (document ID: main)."
-    },
-    "/services/{serviceId}": {
-      "schema": "Service",
-      "description": "Published and draft freelance service offerings."
-    },
-    "/projects/{projectId}": {
-      "schema": "Project",
-      "description": "Published and draft portfolio showcase projects."
-    },
-    "/testimonials/{testimonialId}": {
-      "schema": "Testimonial",
-      "description": "Published and draft client testimonials."
-    },
-    "/faqs/{faqId}": {
-      "schema": "Faq",
-      "description": "Published and draft FAQs."
-    },
-    "/inquiries/{inquiryId}": {
-      "schema": "Inquiry",
-      "description": "Server-ingested client contact inquiries readable and manageable by admins only."
-    }
+    "/siteConfig/{docId}": { "schema": "SiteConfig", "description": "Global editable site configuration (main)." },
+    "/services/{serviceId}": { "schema": "Service", "description": "Published and draft service offerings." },
+    "/projects/{projectId}": { "schema": "Project", "description": "Published and draft portfolio projects." },
+    "/testimonials/{testimonialId}": { "schema": "Testimonial", "description": "Approved and pending-review client testimonials." },
+    "/faqs/{faqId}": { "schema": "Faq", "description": "Published and draft FAQs." },
+    "/inquiries/{inquiryId}": { "schema": "Inquiry", "description": "Server-ingested client contact inquiries (admin-only reads/updates)." }
   }
 }

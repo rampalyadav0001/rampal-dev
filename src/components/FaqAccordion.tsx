@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Minus, Plus } from "lucide-react";
 import type { FaqItem } from "@/types/content";
 
@@ -25,7 +26,19 @@ export default function FaqAccordion({ faqs }: { faqs: FaqItem[] }) {
                 {isOpen ? <Minus size={18} /> : <Plus size={18} />}
               </span>
             </button>
-            {isOpen ? <div className="faq-answer">{faq.answer}</div> : null}
+            <AnimatePresence initial={false}>
+              {isOpen ? (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                  style={{ overflow: "hidden" }}
+                >
+                  <div className="faq-answer">{faq.answer}</div>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </div>
         );
       })}

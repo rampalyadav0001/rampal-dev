@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
+import { MotionProvider } from "@/components/MotionPrimitives";
+import Navbar from "@/components/Navbar";
 import { getSiteBundle } from "@/lib/content-service";
 import "./globals.css";
 
@@ -24,16 +25,24 @@ export async function generateMetadata(): Promise<Metadata> {
       title: config.seoTitle,
       description: config.seoDescription,
       url: baseUrl,
-      images: [{ url: "/images/hero-architecture.jpg", width: 1200, height: 675 }],
+      images: [
+        {
+          url: config.heroImageUrl || "/images/hero-architecture.jpg",
+          width: 1200,
+          height: 675,
+        },
+      ],
     },
     twitter: {
       card: "summary_large_image",
       title: config.seoTitle,
       description: config.seoDescription,
-      images: ["/images/hero-architecture.jpg"],
+      images: [config.heroImageUrl || "/images/hero-architecture.jpg"],
     },
   };
 }
+
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('rampal-theme');if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);}else{document.documentElement.setAttribute('data-theme','dark');}}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();`;
 
 export default async function RootLayout({
   children,
@@ -43,8 +52,9 @@ export default async function RootLayout({
   const { config } = await getSiteBundle();
 
   return (
-    <html lang="en">
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           rel="preconnect"
@@ -57,9 +67,11 @@ export default async function RootLayout({
         />
       </head>
       <body>
-        <Navbar companyName={config.companyName} />
-        <main>{children}</main>
-        <Footer config={config} />
+        <MotionProvider>
+          <Navbar companyName={config.companyName} />
+          <main>{children}</main>
+          <Footer config={config} />
+        </MotionProvider>
       </body>
     </html>
   );

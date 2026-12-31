@@ -1,7 +1,10 @@
 import Link from "next/link";
+import { resolveSocialLinks, SocialIcon } from "@/components/SocialIcon";
 import type { SiteConfig } from "@/types/content";
 
 export default function Footer({ config }: { config: SiteConfig }) {
+  const socials = resolveSocialLinks(config);
+
   return (
     <footer className="site-footer">
       <div className="container">
@@ -19,7 +22,7 @@ export default function Footer({ config }: { config: SiteConfig }) {
                 fontSize: "0.9375rem",
                 color: "var(--ink-secondary)",
                 maxWidth: "36ch",
-                lineHeight: 1.6,
+                lineHeight: 1.62,
               }}
             >
               {config.tagline}
@@ -27,6 +30,23 @@ export default function Footer({ config }: { config: SiteConfig }) {
             <p className="mono-meta" style={{ marginTop: 14 }}>
               {config.location}
             </p>
+            {socials.length > 0 ? (
+              <div className="social-strip" style={{ marginTop: 18 }}>
+                {socials.map((soc) => (
+                  <a
+                    key={soc.id}
+                    href={soc.url}
+                    target={soc.url.startsWith("mailto:") ? undefined : "_blank"}
+                    rel={soc.url.startsWith("mailto:") ? undefined : "noreferrer"}
+                    className="social-icon-only"
+                    aria-label={soc.label || soc.platform}
+                    title={soc.label || soc.platform}
+                  >
+                    <SocialIcon iconKey={soc.iconKey} size={17} />
+                  </a>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <div>
@@ -71,27 +91,20 @@ export default function Footer({ config }: { config: SiteConfig }) {
               <li>
                 <a href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a>
               </li>
-              {config.githubUrl ? (
-                <li>
-                  <a href={config.githubUrl} target="_blank" rel="noreferrer">
-                    GitHub
+              {config.contactPhone ? <li>{config.contactPhone}</li> : null}
+              {socials.map((soc) => (
+                <li key={soc.id}>
+                  <a
+                    href={soc.url}
+                    target={soc.url.startsWith("mailto:") ? undefined : "_blank"}
+                    rel={soc.url.startsWith("mailto:") ? undefined : "noreferrer"}
+                    style={{ display: "inline-flex", alignItems: "center", gap: 8 }}
+                  >
+                    <SocialIcon iconKey={soc.iconKey} size={15} />
+                    <span>{soc.label || soc.platform}</span>
                   </a>
                 </li>
-              ) : null}
-              {config.linkedinUrl ? (
-                <li>
-                  <a href={config.linkedinUrl} target="_blank" rel="noreferrer">
-                    LinkedIn
-                  </a>
-                </li>
-              ) : null}
-              {config.xUrl ? (
-                <li>
-                  <a href={config.xUrl} target="_blank" rel="noreferrer">
-                    X / Twitter
-                  </a>
-                </li>
-              ) : null}
+              ))}
             </ul>
           </div>
         </div>

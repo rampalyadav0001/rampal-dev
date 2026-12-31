@@ -3,6 +3,34 @@ export interface StatItem {
   label: string;
 }
 
+export interface ProcessStepItem {
+  num: string;
+  title: string;
+  desc: string;
+}
+
+export type SocialIconKey =
+  | "github"
+  | "linkedin"
+  | "x"
+  | "youtube"
+  | "instagram"
+  | "dribbble"
+  | "behance"
+  | "discord"
+  | "telegram"
+  | "whatsapp"
+  | "email"
+  | "website";
+
+export interface SocialLinkItem {
+  id: string;
+  platform: string;
+  label: string;
+  url: string;
+  iconKey: SocialIconKey;
+}
+
 export interface SiteConfig {
   companyName: string;
   tagline: string;
@@ -10,10 +38,34 @@ export interface SiteConfig {
   availableForWork: boolean;
   heroHeadline: string;
   heroSubheadline: string;
+  heroImageUrl: string;
   primaryCtaLabel: string;
   secondaryCtaLabel: string;
+  marqueeItems: string[];
+  // Section headings & summaries (all editable in /admin)
+  servicesEyebrow: string;
+  servicesTitle: string;
+  servicesSubtitle: string;
+  workflowsEyebrow: string;
+  workflowsTitle: string;
+  workflowsSubtitle: string;
+  workEyebrow: string;
+  workTitle: string;
+  workSubtitle: string;
+  processEyebrow: string;
+  processTitle: string;
+  processSteps: ProcessStepItem[];
+  testimonialsEyebrow: string;
+  testimonialsTitle: string;
+  testimonialsSubtitle: string;
+  aboutEyebrow: string;
   aboutHeadline: string;
   aboutBio: string;
+  faqEyebrow: string;
+  faqTitle: string;
+  ctaHeadline: string;
+  ctaSubtitle: string;
+  // Identity & Contact
   founderName: string;
   location: string;
   contactEmail: string;
@@ -21,8 +73,11 @@ export interface SiteConfig {
   githubUrl: string;
   linkedinUrl: string;
   xUrl: string;
+  socials: SocialLinkItem[];
+  // SEO
   seoTitle: string;
   seoDescription: string;
+  // Proof metrics
   stats: StatItem[];
   updatedAt: string;
   updatedBy?: string;
@@ -85,6 +140,7 @@ export interface TestimonialItem {
   rating: number;
   sortOrder: number;
   published: boolean;
+  source?: "admin" | "public";
   updatedAt: string;
   ownerId?: string;
 }

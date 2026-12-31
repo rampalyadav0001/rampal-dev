@@ -1,18 +1,19 @@
 rules_version = '2';
 
 // Assumed Data Model (database: rampal-dev-db):
-// - siteConfig/{docId} (ID: "main"): companyName, tagline, availabilityText, availableForWork, heroHeadline, heroSubheadline, primaryCtaLabel, secondaryCtaLabel, aboutHeadline, aboutBio, founderName, location, contactEmail (<= 120), contactPhone, githubUrl, linkedinUrl, xUrl, seoTitle, seoDescription, stats (list <= 10), updatedAt (ISO-8601), updatedBy
-// - services/{serviceId}: title, slug (<= 80), summary, deliverables (list <= 20), startingPrice, timeline, iconKey, sortOrder (int 0..10000), published (bool), updatedAt (ISO-8601), ownerId
-// - projects/{projectId}: title, slug (<= 100), category, clientName, year, summary, challenge, solution, impact, metrics (list <= 12), techStack (list <= 20), coverImageUrl, liveUrl, repoUrl, featured (bool), published (bool), sortOrder (int 0..10000), seoTitle, seoDescription, updatedAt (ISO-8601), ownerId
-// - testimonials/{testimonialId}: authorName, authorRole, company, quote, projectTitle, rating (int 1..5), sortOrder (int 0..10000), published (bool), updatedAt (ISO-8601), ownerId
-// - faqs/{faqId}: question, answer, sortOrder (int 0..10000), published (bool), updatedAt (ISO-8601), ownerId
-// - inquiries/{inquiryId}: name, email, company, serviceInterest, budgetRange, timeline, message, status, adminNotes, createdAt (ISO-8601), updatedAt (ISO-8601)
+// - siteConfig/{docId} (ID: "main"): complete company branding, hero, section headings/summaries, processSteps, marqueeItems, socials, stats, contact info, SEO defaults, updatedAt, updatedBy
+// - services/{serviceId}: title, slug (<= 80), summary, deliverables (list <= 20), startingPrice, timeline, iconKey, sortOrder (int 0..10000), published (bool), updatedAt, ownerId
+// - projects/{projectId}: title, slug (<= 100), category, clientName, year, summary, challenge, solution, impact, metrics (list <= 12), techStack (list <= 20), coverImageUrl, liveUrl, repoUrl, featured (bool), published (bool), sortOrder (int 0..10000), seoTitle, seoDescription, updatedAt, ownerId
+// - testimonials/{testimonialId}: authorName, authorRole, company, quote, projectTitle, rating (int 1..5), sortOrder (int 0..10000), published (bool), source ('admin'|'public'), updatedAt, ownerId
+// - faqs/{faqId}: question, answer, sortOrder (int 0..10000), published (bool), updatedAt, ownerId
+// - inquiries/{inquiryId}: name, email, company, serviceInterest, budgetRange, timeline, message, status, adminNotes, createdAt, updatedAt
 //
 // Access Matrix:
-// Public marketing reads and public inquiry submissions are handled server-side by Next.js via firebase-admin.
-// Client Web SDK is used solely inside the authenticated Admin Console by the verified studio owner.
-// - siteConfig/main, services, projects, testimonials, faqs -> get/list/create/update/delete: isAdmin() only (strict schema & bounds)
-// - inquiries -> get/list/update/delete: isAdmin() only; create: denied from client SDK (server-only via firebase-admin); update: status, adminNotes, updatedAt only
+// Public reads, inquiry creation, and public testimonial submissions run server-side via firebase-admin.
+// Public testimonials submitted via POST /api/testimonials are ALWAYS stored with published=false pending admin approval.
+// Client Web SDK is strictly restricted to the single verified admin email inside /admin.
+// - siteConfig/main, services, projects, testimonials, faqs -> get/list/create/update/delete: isAdmin() only
+// - inquiries -> get/list/update/delete: isAdmin() only; create: denied client-side (server-only)
 // - default -> deny all
 
 service cloud.firestore {
@@ -52,7 +53,11 @@ service cloud.firestore {
       return !(key in data)
         || (data[key] is string
             && data[key].size() <= maxLen
-            && (data[key] == '' || data[key] == '/' || data[key].matches("^https://.*") || data[key].matches("^/[^/].*")));
+            && (data[key] == ''
+                || data[key] == '/'
+                || data[key].matches("^https://[^\\s/]+.*")
+                || data[key].matches("^mailto:[^\\s]+")
+                || data[key].matches("^/[^/\\\\].*")));
     }
 
     function isValidSlug(slug, maxLen) {
@@ -83,9 +88,17 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'companyName', 'tagline', 'availabilityText', 'availableForWork',
-          'heroHeadline', 'heroSubheadline', 'primaryCtaLabel', 'secondaryCtaLabel',
-          'aboutHeadline', 'aboutBio', 'founderName', 'location',
-          'contactEmail', 'contactPhone', 'githubUrl', 'linkedinUrl', 'xUrl',
+          'heroHeadline', 'heroSubheadline', 'heroImageUrl',
+          'primaryCtaLabel', 'secondaryCtaLabel', 'marqueeItems',
+          'servicesEyebrow', 'servicesTitle', 'servicesSubtitle',
+          'workflowsEyebrow', 'workflowsTitle', 'workflowsSubtitle',
+          'workEyebrow', 'workTitle', 'workSubtitle',
+          'processEyebrow', 'processTitle', 'processSteps',
+          'testimonialsEyebrow', 'testimonialsTitle', 'testimonialsSubtitle',
+          'aboutEyebrow', 'aboutHeadline', 'aboutBio',
+          'faqEyebrow', 'faqTitle', 'ctaHeadline', 'ctaSubtitle',
+          'founderName', 'location', 'contactEmail', 'contactPhone',
+          'githubUrl', 'linkedinUrl', 'xUrl', 'socials',
           'seoTitle', 'seoDescription', 'stats', 'updatedAt', 'updatedBy'
         ])
         && isValidString(data.companyName, 1, 80)
@@ -93,11 +106,33 @@ service cloud.firestore {
         && isValidOptionalString(data, 'availabilityText', 100)
         && (!('availableForWork' in data) || data.availableForWork is bool)
         && isValidString(data.heroHeadline, 1, 180)
-        && isValidString(data.heroSubheadline, 1, 420)
+        && isValidString(data.heroSubheadline, 1, 500)
+        && isValidOptionalUrl(data, 'heroImageUrl', 500)
         && isValidOptionalString(data, 'primaryCtaLabel', 40)
         && isValidOptionalString(data, 'secondaryCtaLabel', 40)
-        && isValidOptionalString(data, 'aboutHeadline', 160)
-        && isValidOptionalString(data, 'aboutBio', 1500)
+        && (!('marqueeItems' in data) || isValidList(data.marqueeItems, 20))
+        && isValidOptionalString(data, 'servicesEyebrow', 60)
+        && isValidOptionalString(data, 'servicesTitle', 160)
+        && isValidOptionalString(data, 'servicesSubtitle', 400)
+        && isValidOptionalString(data, 'workflowsEyebrow', 60)
+        && isValidOptionalString(data, 'workflowsTitle', 160)
+        && isValidOptionalString(data, 'workflowsSubtitle', 400)
+        && isValidOptionalString(data, 'workEyebrow', 60)
+        && isValidOptionalString(data, 'workTitle', 160)
+        && isValidOptionalString(data, 'workSubtitle', 400)
+        && isValidOptionalString(data, 'processEyebrow', 60)
+        && isValidOptionalString(data, 'processTitle', 160)
+        && (!('processSteps' in data) || isValidList(data.processSteps, 8))
+        && isValidOptionalString(data, 'testimonialsEyebrow', 60)
+        && isValidOptionalString(data, 'testimonialsTitle', 160)
+        && isValidOptionalString(data, 'testimonialsSubtitle', 400)
+        && isValidOptionalString(data, 'aboutEyebrow', 60)
+        && isValidOptionalString(data, 'aboutHeadline', 180)
+        && isValidOptionalString(data, 'aboutBio', 2500)
+        && isValidOptionalString(data, 'faqEyebrow', 60)
+        && isValidOptionalString(data, 'faqTitle', 160)
+        && isValidOptionalString(data, 'ctaHeadline', 160)
+        && isValidOptionalString(data, 'ctaSubtitle', 400)
         && isValidOptionalString(data, 'founderName', 80)
         && isValidOptionalString(data, 'location', 80)
         && isValidEmail(data.contactEmail, 120)
@@ -105,6 +140,7 @@ service cloud.firestore {
         && isValidOptionalUrl(data, 'githubUrl', 240)
         && isValidOptionalUrl(data, 'linkedinUrl', 240)
         && isValidOptionalUrl(data, 'xUrl', 240)
+        && (!('socials' in data) || isValidList(data.socials, 15))
         && isValidString(data.seoTitle, 1, 120)
         && isValidString(data.seoDescription, 1, 280)
         && (!('stats' in data) || isValidList(data.stats, 10))
@@ -176,7 +212,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'authorName', 'authorRole', 'company', 'quote', 'projectTitle',
-          'rating', 'sortOrder', 'published', 'updatedAt', 'ownerId'
+          'rating', 'sortOrder', 'published', 'source', 'updatedAt', 'ownerId'
         ])
         && isValidString(data.authorName, 1, 80)
         && isValidOptionalString(data, 'authorRole', 80)
@@ -186,6 +222,7 @@ service cloud.firestore {
         && (!('rating' in data) || (data.rating is int && data.rating >= 1 && data.rating <= 5))
         && isValidSortOrder(data.sortOrder)
         && data.published is bool
+        && (!('source' in data) || data.source in ['admin', 'public'])
         && isValidIsoDate(data.updatedAt)
         && isValidString(data.ownerId, 1, 128);
     }

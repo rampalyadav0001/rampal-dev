@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Menu, X } from "lucide-react";
+import { ScrollProgressBar } from "@/components/MotionPrimitives";
+import ThemeToggle from "@/components/ThemeToggle";
 
 const NAV_ITEMS = [
   { href: "/projects", label: "Work" },
@@ -49,6 +52,7 @@ export default function Navbar({ companyName = "rampal.dev" }: { companyName?: s
         </nav>
 
         <div className="nav-actions">
+          <ThemeToggle />
           <Link href="/admin" className="nav-link" id="nav-admin-link">
             Admin
           </Link>
@@ -57,42 +61,62 @@ export default function Navbar({ companyName = "rampal.dev" }: { companyName?: s
           </Link>
         </div>
 
-        <button
-          type="button"
-          className="nav-toggle"
-          id="mobile-menu-toggle"
-          aria-label={open ? "Close menu" : "Open menu"}
-          aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
-        >
-          {open ? <X size={18} /> : <Menu size={18} />}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <div className="mobile-theme-wrap" style={{ display: "none" }}>
+            <ThemeToggle />
+          </div>
+          <button
+            type="button"
+            className="nav-toggle"
+            id="mobile-menu-toggle"
+            aria-label={open ? "Close menu" : "Open menu"}
+            aria-expanded={open}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? <X size={18} /> : <Menu size={18} />}
+          </button>
+        </div>
       </div>
 
-      <div className={`mobile-menu${open ? " open" : ""}`}>
-        <ul>
-          {NAV_ITEMS.map((item) => (
-            <li key={item.href}>
-              <Link href={item.href} onClick={() => setOpen(false)}>
-                {item.label}
+      <ScrollProgressBar />
+
+      <AnimatePresence>
+        {open ? (
+          <motion.div
+            className="mobile-menu"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <ul>
+              {NAV_ITEMS.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} onClick={() => setOpen(false)}>
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <Link href="/admin" onClick={() => setOpen(false)}>
+                  Admin Panel
+                </Link>
+              </li>
+            </ul>
+            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+              <ThemeToggle />
+              <Link
+                href="/contact"
+                className="btn btn-accent"
+                style={{ flex: 1 }}
+                onClick={() => setOpen(false)}
+              >
+                Start a project
               </Link>
-            </li>
-          ))}
-          <li>
-            <Link href="/admin" onClick={() => setOpen(false)}>
-              Admin Panel
-            </Link>
-          </li>
-        </ul>
-        <Link
-          href="/contact"
-          className="btn btn-primary"
-          style={{ width: "100%" }}
-          onClick={() => setOpen(false)}
-        >
-          Start a project
-        </Link>
-      </div>
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
     </header>
   );
 }

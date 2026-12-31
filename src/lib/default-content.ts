@@ -16,21 +16,93 @@ export const PROJECT_CATEGORIES = [
   "Custom Systems",
 ] as const;
 
-const NOW = "2026-12-30T00:00:00.000Z";
+export const SOCIAL_PLATFORM_OPTIONS = [
+  { key: "github", label: "GitHub", placeholder: "https://github.com/username" },
+  { key: "linkedin", label: "LinkedIn", placeholder: "https://linkedin.com/in/username" },
+  { key: "x", label: "X / Twitter", placeholder: "https://x.com/username" },
+  { key: "youtube", label: "YouTube", placeholder: "https://youtube.com/@channel" },
+  { key: "instagram", label: "Instagram", placeholder: "https://instagram.com/username" },
+  { key: "dribbble", label: "Dribbble", placeholder: "https://dribbble.com/username" },
+  { key: "behance", label: "Behance", placeholder: "https://behance.net/username" },
+  { key: "discord", label: "Discord", placeholder: "https://discord.gg/invite" },
+  { key: "telegram", label: "Telegram", placeholder: "https://t.me/username" },
+  { key: "whatsapp", label: "WhatsApp", placeholder: "https://wa.me/919876543210" },
+  { key: "email", label: "Email", placeholder: "mailto:hello@rampal.dev" },
+  { key: "website", label: "Website / Link", placeholder: "https://example.com" },
+] as const;
+
+const NOW = "2026-12-31T00:00:00.000Z";
 
 export const DEFAULT_SITE_CONFIG: SiteConfig = {
   companyName: "rampal.dev",
   tagline: "Engineering studio for web, mobile, AI agents & automation",
-  availabilityText: "Booking Q1 2027 client engagements",
+  availabilityText: "Open for Q1 2027 projects",
   availableForWork: true,
   heroHeadline: "Software, mobile apps, and AI agents built to ship.",
   heroSubheadline:
     "rampal.dev is an independent engineering studio partnering with founders and teams to design and deliver production web platforms, native-feel mobile apps, autonomous AI workflows, and dependable business automation.",
+  heroImageUrl: "/images/hero-architecture.jpg",
   primaryCtaLabel: "Start a project",
   secondaryCtaLabel: "Explore work",
+  marqueeItems: [
+    "WEB PLATFORMS",
+    "MOBILE APPS",
+    "AI AGENTIC WORKFLOWS",
+    "API AUTOMATION",
+    "CLOUD ARCHITECTURE",
+    "CUSTOM BACKENDS",
+    "TECHNICAL SEO",
+    "SYSTEM INTEGRATIONS",
+  ],
+  servicesEyebrow: "Capabilities",
+  servicesTitle: "End-to-end engineering under one roof.",
+  servicesSubtitle:
+    "From customer-facing web and mobile products to internal AI agents and API automation—built cleanly so your team can scale with confidence.",
+  workflowsEyebrow: "AI Agentic Workflows",
+  workflowsTitle: "Production automation you can actually trace and trust.",
+  workflowsSubtitle:
+    "Explore how we replace fragile manual processes with observable multi-step workflows, tool validation, and clear human approval gates.",
+  workEyebrow: "Selected Work",
+  workTitle: "Case studies & shipped systems.",
+  workSubtitle:
+    "A curated showcase of web applications, mobile apps, AI agents, and automation pipelines—fully customizable from your studio admin panel.",
+  processEyebrow: "How We Work",
+  processTitle: "Clear milestones, zero guesswork.",
+  processSteps: [
+    {
+      num: "01",
+      title: "Discovery & Architecture",
+      desc: "We clarify business goals, user flows, edge cases, and integration boundaries before writing production code.",
+    },
+    {
+      num: "02",
+      title: "Focused Design & Build",
+      desc: "Weekly working previews in a staging environment—clean UI systems, reliable APIs, and measurable velocity.",
+    },
+    {
+      num: "03",
+      title: "Testing & Guardrails",
+      desc: "Automated validation, security checks, responsive polish, SEO verification, and AI evaluation checks.",
+    },
+    {
+      num: "04",
+      title: "Launch & Full Ownership",
+      desc: "Smooth deployment, admin tooling handoff, concise docs, and complete repository ownership from day one.",
+    },
+  ],
+  testimonialsEyebrow: "Client Feedback",
+  testimonialsTitle: "Trusted by founders & operations teams.",
+  testimonialsSubtitle:
+    "Read real feedback from teams we have shipped with—or share your own experience below.",
+  aboutEyebrow: "About",
   aboutHeadline: "Direct senior engineering without agency layers.",
   aboutBio:
     "Every engagement is led directly from architecture through deployment. We combine full-stack product craft with pragmatic AI systems engineering so you get fast delivery, clean maintainable code, and measurable business leverage—not bloated slide decks or stalled prototypes.",
+  faqEyebrow: "FAQ",
+  faqTitle: "Common questions.",
+  ctaHeadline: "Ready to build something dependable?",
+  ctaSubtitle:
+    "Tell us what you are launching or automating. You will get a focused plan, timeline, and fixed estimate within 48 hours.",
   founderName: "Rampal Yadav",
   location: "India · Working globally",
   contactEmail: "hello@rampal.dev",
@@ -38,6 +110,29 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   githubUrl: "https://github.com/rampalyadav0001",
   linkedinUrl: "https://linkedin.com",
   xUrl: "https://x.com",
+  socials: [
+    {
+      id: "soc-github",
+      platform: "GitHub",
+      label: "GitHub",
+      url: "https://github.com/rampalyadav0001",
+      iconKey: "github",
+    },
+    {
+      id: "soc-linkedin",
+      platform: "LinkedIn",
+      label: "LinkedIn",
+      url: "https://linkedin.com",
+      iconKey: "linkedin",
+    },
+    {
+      id: "soc-x",
+      platform: "X / Twitter",
+      label: "X",
+      url: "https://x.com",
+      iconKey: "x",
+    },
+  ],
   seoTitle: "rampal.dev — Web, Mobile, AI Agentic Workflows & Automation Studio",
   seoDescription:
     "Independent tech studio building custom web applications, mobile apps, AI agentic workflows, and business automation for ambitious startups and teams.",
@@ -178,7 +273,7 @@ export const DEFAULT_PROJECTS: ProjectItem[] = [
     featured: true,
     published: true,
     sortOrder: 1,
-    seoTitle: "Orchestra AI Agentic Workflow Engine — Case Study | rampal.dev",
+    seoTitle: "Orchestra AI Agentic Workflow Engine — Case Study",
     seoDescription:
       "How rampal.dev architected a multi-step AI agentic research and operations pipeline with verification gates and structured outputs.",
     updatedAt: NOW,
@@ -207,7 +302,7 @@ export const DEFAULT_PROJECTS: ProjectItem[] = [
     featured: true,
     published: true,
     sortOrder: 2,
-    seoTitle: "Strata Finance Operations Portal — Case Study | rampal.dev",
+    seoTitle: "Strata Finance Operations Portal — Case Study",
     seoDescription:
       "Full-stack SaaS billing and cash flow operations web platform designed and engineered by rampal.dev.",
     updatedAt: NOW,
@@ -236,7 +331,7 @@ export const DEFAULT_PROJECTS: ProjectItem[] = [
     featured: true,
     published: true,
     sortOrder: 3,
-    seoTitle: "FieldBook Mobile Booking App — Case Study | rampal.dev",
+    seoTitle: "FieldBook Mobile Booking App — Case Study",
     seoDescription:
       "Cross-platform mobile booking application built for speed, high conversion, and automated scheduling.",
     updatedAt: NOW,
@@ -265,7 +360,7 @@ export const DEFAULT_PROJECTS: ProjectItem[] = [
     featured: true,
     published: true,
     sortOrder: 4,
-    seoTitle: "Aether API & Workflow Automation Hub — Case Study | rampal.dev",
+    seoTitle: "Aether API & Workflow Automation Hub — Case Study",
     seoDescription:
       "High-reliability webhook, OAuth2, and ERP sync automation platform with real-time execution monitoring.",
     updatedAt: NOW,
@@ -285,6 +380,7 @@ export const DEFAULT_TESTIMONIALS: TestimonialItem[] = [
     rating: 5,
     sortOrder: 1,
     published: true,
+    source: "admin",
     updatedAt: NOW,
     ownerId: "system",
   },
@@ -299,6 +395,7 @@ export const DEFAULT_TESTIMONIALS: TestimonialItem[] = [
     rating: 5,
     sortOrder: 2,
     published: true,
+    source: "admin",
     updatedAt: NOW,
     ownerId: "system",
   },
@@ -313,6 +410,7 @@ export const DEFAULT_TESTIMONIALS: TestimonialItem[] = [
     rating: 5,
     sortOrder: 3,
     published: true,
+    source: "admin",
     updatedAt: NOW,
     ownerId: "system",
   },

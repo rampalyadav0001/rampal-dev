@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowRight } from "lucide-react";
 
 interface WorkflowTrack {
   id: string;
@@ -122,45 +123,71 @@ export default function WorkflowVisualizer() {
   return (
     <div className="workflow-panel">
       <div className="workflow-tabs" role="tablist" aria-label="Workflow examples">
-        {WORKFLOW_TRACKS.map((track) => (
-          <button
-            key={track.id}
-            id={`workflow-tab-${track.id}`}
-            role="tab"
-            type="button"
-            aria-selected={track.id === active.id}
-            className={`workflow-tab${track.id === active.id ? " active" : ""}`}
-            onClick={() => setActiveId(track.id)}
-          >
-            {track.label}
-          </button>
-        ))}
+        {WORKFLOW_TRACKS.map((track) => {
+          const isActive = track.id === active.id;
+          return (
+            <button
+              key={track.id}
+              id={`workflow-tab-${track.id}`}
+              role="tab"
+              type="button"
+              aria-selected={isActive}
+              className={`workflow-tab${isActive ? " active" : ""}`}
+              onClick={() => setActiveId(track.id)}
+            >
+              {isActive ? (
+                <motion.span
+                  layoutId="workflow-active-pill"
+                  className="workflow-tab-pill"
+                  transition={{ type: "spring", stiffness: 360, damping: 32 }}
+                />
+              ) : null}
+              {track.label}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="workflow-steps" role="tabpanel">
-        {active.steps.map((step) => (
-          <div key={step.num} className="workflow-node">
-            <div className="workflow-node-step">
-              <span>{step.num}</span>
-              <span>{step.tag}</span>
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={active.id}
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <div className="workflow-steps" role="tabpanel">
+            {active.steps.map((step, idx) => (
+              <motion.div
+                key={step.num}
+                className="workflow-node"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.32, delay: idx * 0.05, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <div className="workflow-node-step">
+                  <span>{step.num}</span>
+                  <span>{step.tag}</span>
+                </div>
+                <h3 className="workflow-node-title">{step.title}</h3>
+                <p className="workflow-node-desc">{step.desc}</p>
+              </motion.div>
+            ))}
+          </div>
+
+          <div className="workflow-outcome">
+            <div>
+              <div className="workflow-outcome-text">{active.summary}</div>
+              <div className="workflow-outcome-metric" style={{ marginTop: 4 }}>
+                {active.metric}
+              </div>
             </div>
-            <h3 className="workflow-node-title">{step.title}</h3>
-            <p className="workflow-node-desc">{step.desc}</p>
+            <Link href="/contact" className="btn btn-accent btn-sm">
+              Automate a workflow <ArrowRight size={15} />
+            </Link>
           </div>
-        ))}
-      </div>
-
-      <div className="workflow-outcome">
-        <div>
-          <div className="workflow-outcome-text">{active.summary}</div>
-          <div className="workflow-outcome-metric" style={{ marginTop: 4 }}>
-            {active.metric}
-          </div>
-        </div>
-        <Link href="/contact" className="btn btn-ghost-dark btn-sm">
-          Automate a workflow <ArrowRight size={15} />
-        </Link>
-      </div>
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

@@ -19,6 +19,7 @@ import {
 } from "firebase/auth";
 import {
   Briefcase,
+  CheckCircle2,
   Database,
   ExternalLink,
   HelpCircle,
@@ -28,9 +29,12 @@ import {
   MessageSquareQuote,
   Plus,
   Settings,
+  Share2,
   ShieldCheck,
+  Star,
   Trash2,
 } from "lucide-react";
+import { SocialIcon } from "@/components/SocialIcon";
 import {
   auth,
   db,
@@ -42,6 +46,7 @@ import {
   DEFAULT_SITE_CONFIG,
   OWNER_ADMIN_EMAIL,
   PROJECT_CATEGORIES,
+  SOCIAL_PLATFORM_OPTIONS,
 } from "@/lib/default-content";
 import type {
   FaqItem,
@@ -51,12 +56,15 @@ import type {
   ProjectItem,
   ServiceItem,
   SiteConfig,
+  SocialIconKey,
+  SocialLinkItem,
   TestimonialItem,
 } from "@/types/content";
 
 type AdminTab =
   | "overview"
   | "settings"
+  | "socials"
   | "projects"
   | "services"
   | "testimonials"
@@ -72,18 +80,26 @@ function slugify(value: string): string {
     .slice(0, 90);
 }
 
-function splitCsv(raw: string): string[] {
+function splitCsv(raw: string, maxItems: number, maxLen: number): string[] {
   return raw
     .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+    .map((s) => s.trim().slice(0, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
 }
 
-function splitLines(raw: string): string[] {
+function splitLines(raw: string, maxItems: number, maxLen: number): string[] {
   return raw
     .split("\n")
-    .map((s) => s.trim())
-    .filter(Boolean);
+    .map((s) => s.trim().slice(0, maxLen))
+    .filter(Boolean)
+    .slice(0, maxItems);
+}
+
+function safeSortOrder(raw: unknown, fallback = 1): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(10000, Math.round(n)));
 }
 
 const EMPTY_PROJECT: ProjectItem = {
@@ -134,6 +150,7 @@ const EMPTY_TESTIMONIAL: TestimonialItem = {
   rating: 5,
   sortOrder: 10,
   published: true,
+  source: "admin",
   updatedAt: "",
 };
 
@@ -154,15 +171,17 @@ export default function AdminConsole() {
   const [signingIn, setSigningIn] = useState(false);
 
   const [tab, setTab] = useState<AdminTab>("overview");
+  const [testimonialFilter, setTestimonialFilter] = useState<
+    "all" | "pending" | "published"
+  >("all");
   const [toast, setToast] = useState<{ kind: "success" | "error"; text: string } | null>(
     null
   );
   const [busy, setBusy] = useState(false);
 
-  // Live Firestore state
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
-  const [statsText, setStatsText] = useState(
-    DEFAULT_SITE_CONFIG.stats.map((s) => `${s.value} | ${s.label}`).join("\n")
+  const [marqueeInput, setMarqueeInput] = useState(
+    (DEFAULT_SITE_CONFIG.marqueeItems || []).join(", ")
   );
   const [projects, setProjects] = useState<ProjectItem[]>([]);
   const [services, setServices] = useState<ServiceItem[]>([]);
@@ -170,7 +189,6 @@ export default function AdminConsole() {
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
   const [inquiries, setInquiries] = useState<InquiryItem[]>([]);
 
-  // Editors
   const [editingProject, setEditingProject] = useState<ProjectItem | null>(null);
   const [projectTechInput, setProjectTechInput] = useState("");
   const [projectMetricsInput, setProjectMetricsInput] = useState("");
@@ -183,8 +201,12 @@ export default function AdminConsole() {
   );
   const [editingFaq, setEditingFaq] = useState<FaqItem | null>(null);
 
+  // Strict single verified email check — fails closed if env var is missing
   const isOwner = Boolean(
-    user && user.emailVerified && user.email === OWNER_ADMIN_EMAIL
+    OWNER_ADMIN_EMAIL &&
+      user &&
+      user.emailVerified &&
+      user.email === OWNER_ADMIN_EMAIL
   );
 
   function notify(kind: "success" | "error", text: string) {
@@ -194,7 +216,6 @@ export default function AdminConsole() {
     }, 4500);
   }
 
-  // Normalize 127.0.0.1 -> localhost and track auth
   useEffect(() => {
     if (typeof window !== "undefined") {
       const u = new URL(window.location.href);
@@ -215,7 +236,6 @@ export default function AdminConsole() {
     return () => unsubAuth();
   }, []);
 
-  // Attach Firestore listeners strictly after owner auth resolves
   useEffect(() => {
     if (!isOwner) {
       setProjects([]);
@@ -233,14 +253,17 @@ export default function AdminConsole() {
         doc(db, "siteConfig", "main"),
         (snap) => {
           if (snap.exists()) {
-            const merged = {
+            const incoming = snap.data() as Partial<SiteConfig>;
+            const merged: SiteConfig = {
               ...DEFAULT_SITE_CONFIG,
-              ...(snap.data() as Partial<SiteConfig>),
+              ...incoming,
+              stats: incoming.stats ?? DEFAULT_SITE_CONFIG.stats,
+              processSteps: incoming.processSteps ?? DEFAULT_SITE_CONFIG.processSteps,
+              marqueeItems: incoming.marqueeItems ?? DEFAULT_SITE_CONFIG.marqueeItems,
+              socials: incoming.socials ?? DEFAULT_SITE_CONFIG.socials,
             };
             setSiteConfig(merged);
-            setStatsText(
-              (merged.stats || []).map((s) => `${s.value} | ${s.label}`).join("\n")
-            );
+            setMarqueeInput((merged.marqueeItems || []).join(", "));
           }
         },
         (err) => handleFirestoreError(err, OperationType.GET, "siteConfig/main")
@@ -279,7 +302,10 @@ export default function AdminConsole() {
         (snap) => {
           const rows = snap.docs
             .map((d) => ({ id: d.id, ...(d.data() as Omit<TestimonialItem, "id">) }))
-            .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+            .sort((a, b) => {
+              if (a.published !== b.published) return a.published ? 1 : -1;
+              return (a.sortOrder ?? 0) - (b.sortOrder ?? 0);
+            });
           setTestimonials(rows);
         },
         (err) => handleFirestoreError(err, OperationType.LIST, "testimonials")
@@ -371,7 +397,7 @@ export default function AdminConsole() {
       notify(
         "success",
         data.seeded
-          ? "Default showcase content loaded into your database."
+          ? "Default studio content initialized."
           : "Content is already initialized."
       );
     } catch (err) {
@@ -381,36 +407,129 @@ export default function AdminConsole() {
     }
   }
 
-  async function saveSiteSettings(e: React.FormEvent) {
-    e.preventDefault();
+  async function saveSiteSettings(e?: React.FormEvent) {
+    e?.preventDefault();
     if (!user) return;
     setBusy(true);
     try {
-      const parsedStats = splitLines(statsText)
-        .map((line) => {
-          const [value, label] = line.split("|").map((p) => p.trim());
-          return value && label ? { value: value.slice(0, 40), label: label.slice(0, 80) } : null;
-        })
-        .filter((x): x is { value: string; label: string } => Boolean(x))
-        .slice(0, 10);
+      const cleanedSocials: SocialLinkItem[] = (siteConfig.socials || [])
+        .filter((s) => s.url.trim().length > 0)
+        .slice(0, 15)
+        .map((s) => ({
+          id: s.id || `soc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+          platform: (s.platform || "Link").trim().slice(0, 40),
+          label: (s.label || s.platform || "Link").trim().slice(0, 40),
+          url: s.url.trim().slice(0, 300),
+          iconKey: (s.iconKey || "website") as SocialIconKey,
+        }));
 
       const payload: SiteConfig = {
-        ...siteConfig,
-        stats: parsedStats,
+        companyName: siteConfig.companyName.trim().slice(0, 80),
+        tagline: siteConfig.tagline.trim().slice(0, 140),
+        availabilityText: (siteConfig.availabilityText || "").trim().slice(0, 100),
+        availableForWork: Boolean(siteConfig.availableForWork),
+        heroHeadline: siteConfig.heroHeadline.trim().slice(0, 180),
+        heroSubheadline: siteConfig.heroSubheadline.trim().slice(0, 500),
+        heroImageUrl: (siteConfig.heroImageUrl || "").trim().slice(0, 500),
+        primaryCtaLabel: (siteConfig.primaryCtaLabel || "Start a project").trim().slice(0, 40),
+        secondaryCtaLabel: (siteConfig.secondaryCtaLabel || "Explore work").trim().slice(0, 40),
+        marqueeItems: splitCsv(marqueeInput, 20, 60),
+        servicesEyebrow: (siteConfig.servicesEyebrow || "").trim().slice(0, 60),
+        servicesTitle: (siteConfig.servicesTitle || "").trim().slice(0, 160),
+        servicesSubtitle: (siteConfig.servicesSubtitle || "").trim().slice(0, 400),
+        workflowsEyebrow: (siteConfig.workflowsEyebrow || "").trim().slice(0, 60),
+        workflowsTitle: (siteConfig.workflowsTitle || "").trim().slice(0, 160),
+        workflowsSubtitle: (siteConfig.workflowsSubtitle || "").trim().slice(0, 400),
+        workEyebrow: (siteConfig.workEyebrow || "").trim().slice(0, 60),
+        workTitle: (siteConfig.workTitle || "").trim().slice(0, 160),
+        workSubtitle: (siteConfig.workSubtitle || "").trim().slice(0, 400),
+        processEyebrow: (siteConfig.processEyebrow || "").trim().slice(0, 60),
+        processTitle: (siteConfig.processTitle || "").trim().slice(0, 160),
+        processSteps: (siteConfig.processSteps || [])
+          .filter((p) => p.title.trim())
+          .slice(0, 8)
+          .map((p, idx) => ({
+            num: (p.num || String(idx + 1).padStart(2, "0")).trim().slice(0, 10),
+            title: p.title.trim().slice(0, 80),
+            desc: p.desc.trim().slice(0, 320),
+          })),
+        testimonialsEyebrow: (siteConfig.testimonialsEyebrow || "").trim().slice(0, 60),
+        testimonialsTitle: (siteConfig.testimonialsTitle || "").trim().slice(0, 160),
+        testimonialsSubtitle: (siteConfig.testimonialsSubtitle || "").trim().slice(0, 400),
+        aboutEyebrow: (siteConfig.aboutEyebrow || "").trim().slice(0, 60),
+        aboutHeadline: (siteConfig.aboutHeadline || "").trim().slice(0, 180),
+        aboutBio: (siteConfig.aboutBio || "").trim().slice(0, 2500),
+        faqEyebrow: (siteConfig.faqEyebrow || "").trim().slice(0, 60),
+        faqTitle: (siteConfig.faqTitle || "").trim().slice(0, 160),
+        ctaHeadline: (siteConfig.ctaHeadline || "").trim().slice(0, 160),
+        ctaSubtitle: (siteConfig.ctaSubtitle || "").trim().slice(0, 400),
+        founderName: (siteConfig.founderName || "").trim().slice(0, 80),
+        location: (siteConfig.location || "").trim().slice(0, 80),
+        contactEmail: siteConfig.contactEmail.trim().slice(0, 120),
+        contactPhone: (siteConfig.contactPhone || "").trim().slice(0, 40),
+        githubUrl: (siteConfig.githubUrl || "").trim().slice(0, 240),
+        linkedinUrl: (siteConfig.linkedinUrl || "").trim().slice(0, 240),
+        xUrl: (siteConfig.xUrl || "").trim().slice(0, 240),
+        socials: cleanedSocials,
+        seoTitle: siteConfig.seoTitle.trim().slice(0, 120),
+        seoDescription: siteConfig.seoDescription.trim().slice(0, 280),
+        stats: (siteConfig.stats || [])
+          .filter((s) => s.value.trim() && s.label.trim())
+          .slice(0, 10)
+          .map((s) => ({
+            value: s.value.trim().slice(0, 40),
+            label: s.label.trim().slice(0, 80),
+          })),
         updatedAt: new Date().toISOString(),
         updatedBy: user.uid,
       };
       await setDoc(doc(db, "siteConfig", "main"), payload);
-      notify("success", "Company details and SEO settings saved.");
+      notify("success", "All site settings, copy, and socials saved.");
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.WRITE, "siteConfig/main");
       } catch {
-        notify("error", "Permission error while saving site settings.");
+        notify("error", "Could not save settings. Check URL formats (https:// or /).");
       }
     } finally {
       setBusy(false);
     }
+  }
+
+  function addStat() {
+    setSiteConfig((prev) => ({
+      ...prev,
+      stats: [...(prev.stats || []), { value: "", label: "" }],
+    }));
+  }
+
+  function addProcessStep() {
+    setSiteConfig((prev) => {
+      const steps = prev.processSteps || [];
+      return {
+        ...prev,
+        processSteps: [
+          ...steps,
+          { num: String(steps.length + 1).padStart(2, "0"), title: "", desc: "" },
+        ],
+      };
+    });
+  }
+
+  function addSocial() {
+    setSiteConfig((prev) => ({
+      ...prev,
+      socials: [
+        ...(prev.socials || []),
+        {
+          id: `soc-${Date.now().toString(36)}`,
+          platform: "GitHub",
+          label: "GitHub",
+          url: "",
+          iconKey: "github",
+        },
+      ],
+    }));
   }
 
   function startEditProject(p?: ProjectItem) {
@@ -435,7 +554,7 @@ export default function AdminConsole() {
         editingProject.ownerId && editingProject.ownerId !== "system"
           ? editingProject.ownerId
           : user.uid;
-      const payload: Omit<ProjectItem, "id"> = {
+      await setDoc(doc(db, "projects", id), {
         title: editingProject.title.trim(),
         slug,
         category: editingProject.category as ProjectCategory,
@@ -445,45 +564,27 @@ export default function AdminConsole() {
         challenge: editingProject.challenge.trim(),
         solution: editingProject.solution.trim(),
         impact: editingProject.impact.trim(),
-        metrics: splitLines(projectMetricsInput).slice(0, 12),
-        techStack: splitCsv(projectTechInput).slice(0, 20),
+        metrics: splitLines(projectMetricsInput, 12, 120),
+        techStack: splitCsv(projectTechInput, 20, 60),
         coverImageUrl:
           editingProject.coverImageUrl.trim() || "/images/project-fintech-web.jpg",
         liveUrl: editingProject.liveUrl.trim(),
         repoUrl: editingProject.repoUrl.trim(),
         featured: Boolean(editingProject.featured),
         published: Boolean(editingProject.published),
-        sortOrder: Math.max(0, Math.min(10000, Math.round(Number(editingProject.sortOrder) || 1))),
+        sortOrder: safeSortOrder(editingProject.sortOrder, 1),
         seoTitle: editingProject.seoTitle.trim(),
         seoDescription: editingProject.seoDescription.trim(),
         updatedAt: new Date().toISOString(),
         ownerId,
-      };
-      await setDoc(doc(db, "projects", id), payload);
+      });
       setEditingProject(null);
-      notify("success", "Project saved and live on the website.");
+      notify("success", "Project saved.");
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.WRITE, "projects");
       } catch {
-        notify("error", "Could not save project. Check field values and permissions.");
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function removeDoc(col: string, id: string, label: string) {
-    if (!window.confirm(`Delete "${label}" permanently?`)) return;
-    setBusy(true);
-    try {
-      await deleteDoc(doc(db, col, id));
-      notify("success", `Deleted ${label}.`);
-    } catch (err) {
-      try {
-        handleFirestoreError(err, OperationType.DELETE, `${col}/${id}`);
-      } catch {
-        notify("error", `Failed to delete ${label}.`);
+        notify("error", "Could not save project. Check field values and URLs.");
       }
     } finally {
       setBusy(false);
@@ -503,7 +604,7 @@ export default function AdminConsole() {
     try {
       const slug = slugify(editingService.slug || editingService.title).slice(0, 80);
       if (!slug) {
-        notify("error", "Please enter a valid service title or slug.");
+        notify("error", "Please enter a valid service title.");
         return;
       }
       const id = editingService.id || `service-${slug}`;
@@ -515,11 +616,11 @@ export default function AdminConsole() {
         title: editingService.title.trim(),
         slug,
         summary: editingService.summary.trim(),
-        deliverables: splitLines(serviceDeliverablesInput).slice(0, 20),
+        deliverables: splitLines(serviceDeliverablesInput, 20, 160),
         startingPrice: editingService.startingPrice.trim(),
         timeline: editingService.timeline.trim(),
         iconKey: editingService.iconKey || "globe",
-        sortOrder: Math.max(0, Math.min(10000, Math.round(Number(editingService.sortOrder) || 1))),
+        sortOrder: safeSortOrder(editingService.sortOrder, 1),
         published: Boolean(editingService.published),
         updatedAt: new Date().toISOString(),
         ownerId,
@@ -556,8 +657,9 @@ export default function AdminConsole() {
         quote: editingTestimonial.quote.trim(),
         projectTitle: editingTestimonial.projectTitle.trim(),
         rating: Math.min(5, Math.max(1, Math.round(Number(editingTestimonial.rating) || 5))),
-        sortOrder: Math.max(0, Math.min(10000, Math.round(Number(editingTestimonial.sortOrder) || 1))),
+        sortOrder: safeSortOrder(editingTestimonial.sortOrder, 1),
         published: Boolean(editingTestimonial.published),
+        source: editingTestimonial.source || "admin",
         updatedAt: new Date().toISOString(),
         ownerId,
       });
@@ -571,6 +673,28 @@ export default function AdminConsole() {
       }
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function toggleTestimonialPublish(t: TestimonialItem) {
+    if (!user) return;
+    try {
+      const ownerId = t.ownerId && t.ownerId !== "system" ? t.ownerId : user.uid;
+      await updateDoc(doc(db, "testimonials", t.id), {
+        published: !t.published,
+        ownerId,
+        updatedAt: new Date().toISOString(),
+      });
+      notify(
+        "success",
+        !t.published ? `Published review from ${t.authorName}.` : "Moved review back to pending."
+      );
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `testimonials/${t.id}`);
+      } catch {
+        notify("error", "Could not update testimonial status.");
+      }
     }
   }
 
@@ -589,7 +713,7 @@ export default function AdminConsole() {
       await setDoc(doc(db, "faqs", id), {
         question: editingFaq.question.trim(),
         answer: editingFaq.answer.trim(),
-        sortOrder: Math.max(0, Math.min(10000, Math.round(Number(editingFaq.sortOrder) || 1))),
+        sortOrder: safeSortOrder(editingFaq.sortOrder, 1),
         published: Boolean(editingFaq.published),
         updatedAt: new Date().toISOString(),
         ownerId,
@@ -626,6 +750,23 @@ export default function AdminConsole() {
     }
   }
 
+  async function removeDoc(col: string, id: string, label: string) {
+    if (!window.confirm(`Delete "${label}" permanently?`)) return;
+    setBusy(true);
+    try {
+      await deleteDoc(doc(db, col, id));
+      notify("success", `Deleted ${label}.`);
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.DELETE, `${col}/${id}`);
+      } catch {
+        notify("error", `Failed to delete ${label}.`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!authReady) {
     return (
       <div className="container" style={{ padding: "80px 24px", textAlign: "center" }}>
@@ -640,9 +781,9 @@ export default function AdminConsole() {
         <div className="admin-gate">
           <div
             style={{
-              width: 48,
-              height: 48,
-              borderRadius: 12,
+              width: 52,
+              height: 52,
+              borderRadius: 14,
               background: "var(--accent-soft)",
               color: "var(--accent)",
               display: "grid",
@@ -650,12 +791,12 @@ export default function AdminConsole() {
               margin: "0 auto 18px",
             }}
           >
-            <ShieldCheck size={24} />
+            <ShieldCheck size={26} />
           </div>
-          <h1 style={{ fontSize: "1.85rem", marginBottom: 10 }}>rampal.dev Admin</h1>
+          <h1 style={{ fontSize: "1.95rem", marginBottom: 10 }}>Studio Admin</h1>
           <p style={{ color: "var(--ink-secondary)", marginBottom: 24, fontSize: "0.95rem" }}>
-            Sign in with your authorized Google account to manage projects, services,
-            company details, testimonials, FAQs, and client inquiries.
+            Sign in with your authorized Google account to customize every section,
+            approve public testimonials, manage socials, and review inquiries.
           </p>
 
           {authError ? (
@@ -667,7 +808,7 @@ export default function AdminConsole() {
           <button
             id="admin-google-signin-btn"
             type="button"
-            className="btn btn-primary"
+            className="btn btn-accent"
             style={{ width: "100%" }}
             disabled={signingIn}
             onClick={handleGoogleSignIn}
@@ -689,7 +830,7 @@ export default function AdminConsole() {
           ) : null}
 
           <p className="mono-meta" style={{ marginTop: 24 }}>
-            Restricted to verified studio owner account
+            Locked strictly to verified studio owner email
           </p>
         </div>
       </div>
@@ -700,10 +841,10 @@ export default function AdminConsole() {
     return (
       <div className="container" style={{ padding: "40px 24px 80px" }}>
         <div className="admin-gate">
-          <h1 style={{ fontSize: "1.65rem", marginBottom: 10 }}>Access Restricted</h1>
+          <h1 style={{ fontSize: "1.65rem", marginBottom: 10 }}>Access Denied</h1>
           <p style={{ color: "var(--ink-secondary)", marginBottom: 20 }}>
-            Signed in as <strong>{user.email}</strong>, which is not authorized to modify
-            this studio website.
+            Signed in as <strong>{user.email}</strong>, which does not have admin access
+            to this studio.
           </p>
           <div style={{ display: "flex", gap: 12, justifyContent: "center" }}>
             <button type="button" className="btn btn-secondary" onClick={handleSignOut}>
@@ -719,13 +860,32 @@ export default function AdminConsole() {
   }
 
   const newInquiryCount = inquiries.filter((i) => i.status === "new").length;
+  const pendingTestimonialsCount = testimonials.filter((t) => !t.published).length;
+  const visibleTestimonials = testimonials.filter((t) => {
+    if (testimonialFilter === "pending") return !t.published;
+    if (testimonialFilter === "published") return t.published;
+    return true;
+  });
 
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar" aria-label="Admin navigation">
-        <div style={{ padding: "4px 10px 14px", borderBottom: "1px solid var(--border)", marginBottom: 6 }}>
+        <div
+          style={{
+            padding: "4px 10px 14px",
+            borderBottom: "1px solid var(--border)",
+            marginBottom: 6,
+          }}
+        >
           <div className="mono-label">Studio CMS</div>
-          <div style={{ fontSize: "0.82rem", color: "var(--ink-muted)", marginTop: 2 }}>
+          <div
+            style={{
+              fontSize: "0.8rem",
+              color: "var(--ink-muted)",
+              marginTop: 2,
+              wordBreak: "break-all",
+            }}
+          >
             {user.email}
           </div>
         </div>
@@ -733,14 +893,20 @@ export default function AdminConsole() {
         {(
           [
             { id: "overview", label: "Overview", icon: LayoutDashboard },
-            { id: "settings", label: "Site Settings", icon: Settings },
+            { id: "settings", label: "Site Copy & SEO", icon: Settings },
+            {
+              id: "socials",
+              label: "Social Links",
+              icon: Share2,
+              count: (siteConfig.socials || []).length,
+            },
             { id: "projects", label: "Projects", icon: Briefcase, count: projects.length },
             { id: "services", label: "Services", icon: Database, count: services.length },
             {
               id: "testimonials",
               label: "Testimonials",
               icon: MessageSquareQuote,
-              count: testimonials.length,
+              count: pendingTestimonialsCount > 0 ? `${pendingTestimonialsCount} new` : testimonials.length,
             },
             { id: "faqs", label: "FAQs", icon: HelpCircle, count: faqs.length },
             { id: "inquiries", label: "Inquiries", icon: Inbox, count: newInquiryCount },
@@ -759,14 +925,20 @@ export default function AdminConsole() {
                 <Icon size={16} />
                 {item.label}
               </span>
-              {"count" in item && typeof item.count === "number" ? (
+              {"count" in item && item.count !== undefined ? (
                 <span className="mono-meta">{item.count}</span>
               ) : null}
             </button>
           );
         })}
 
-        <div style={{ marginTop: "auto", paddingTop: 14, borderTop: "1px solid var(--border)" }}>
+        <div
+          style={{
+            marginTop: "auto",
+            paddingTop: 14,
+            borderTop: "1px solid var(--border)",
+          }}
+        >
           <Link href="/" className="admin-nav-btn" style={{ marginBottom: 4 }}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 9 }}>
               <ExternalLink size={16} /> View live site
@@ -803,7 +975,8 @@ export default function AdminConsole() {
               <div>
                 <h1 style={{ fontSize: "2rem" }}>Dashboard</h1>
                 <p style={{ color: "var(--ink-secondary)", marginTop: 4 }}>
-                  Manage every section of {siteConfig.companyName} in real time.
+                  Customize every section, social link, project, and review on{" "}
+                  {siteConfig.companyName}.
                 </p>
               </div>
               <button
@@ -819,36 +992,42 @@ export default function AdminConsole() {
             <div className="admin-stats-grid">
               <div className="admin-stat-card">
                 <div className="mono-meta">Published Projects</div>
-                <div className="stat-value" style={{ marginTop: 6 }}>
+                <div className="stat-value" style={{ marginTop: 8 }}>
                   {projects.filter((p) => p.published).length}
                 </div>
               </div>
               <div className="admin-stat-card">
-                <div className="mono-meta">Active Services</div>
-                <div className="stat-value" style={{ marginTop: 6 }}>
-                  {services.filter((s) => s.published).length}
+                <div className="mono-meta">Pending Reviews</div>
+                <div
+                  className="stat-value"
+                  style={{
+                    marginTop: 8,
+                    color: pendingTestimonialsCount > 0 ? "var(--accent)" : undefined,
+                  }}
+                >
+                  {pendingTestimonialsCount}
                 </div>
               </div>
               <div className="admin-stat-card">
                 <div className="mono-meta">New Inquiries</div>
-                <div className="stat-value" style={{ marginTop: 6, color: "var(--accent)" }}>
+                <div className="stat-value" style={{ marginTop: 8, color: "var(--accent)" }}>
                   {newInquiryCount}
                 </div>
               </div>
               <div className="admin-stat-card">
-                <div className="mono-meta">Availability</div>
-                <div style={{ fontWeight: 600, marginTop: 10 }}>
-                  {siteConfig.availableForWork ? "Open for projects" : "Fully booked"}
+                <div className="mono-meta">Social Profiles</div>
+                <div className="stat-value" style={{ marginTop: 8 }}>
+                  {(siteConfig.socials || []).length}
                 </div>
               </div>
             </div>
 
             <div className="admin-card">
-              <h2 style={{ fontSize: "1.2rem", marginBottom: 12 }}>Quick actions</h2>
+              <h2 style={{ fontSize: "1.2rem", marginBottom: 14 }}>Quick actions</h2>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-accent btn-sm"
                   onClick={() => {
                     setTab("projects");
                     startEditProject();
@@ -861,70 +1040,74 @@ export default function AdminConsole() {
                   className="btn btn-secondary btn-sm"
                   onClick={() => setTab("settings")}
                 >
-                  Edit hero & SEO
+                  Edit copy & summary
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => setTab("inquiries")}
+                  onClick={() => setTab("socials")}
                 >
-                  Review inquiries
+                  Manage socials
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setTestimonialFilter(pendingTestimonialsCount > 0 ? "pending" : "all");
+                    setTab("testimonials");
+                  }}
+                >
+                  Review testimonials
                 </button>
               </div>
             </div>
           </div>
         ) : null}
 
-        {/* SITE SETTINGS */}
+        {/* SITE COPY, SECTIONS, STATS, PROCESS & SEO */}
         {tab === "settings" ? (
           <form onSubmit={saveSiteSettings}>
             <div className="admin-header">
               <div>
-                <h1 style={{ fontSize: "2rem" }}>Site Settings & SEO</h1>
+                <h1 style={{ fontSize: "2rem" }}>Site Copy & SEO</h1>
                 <p style={{ color: "var(--ink-secondary)", marginTop: 4 }}>
-                  Update company branding, hero messaging, contact info, and default SEO tags.
+                  Customize every headline, summary, metric, process step, and SEO tag.
                 </p>
               </div>
               <button
                 id="save-settings-btn"
                 type="submit"
-                className="btn btn-primary"
+                className="btn btn-accent"
                 disabled={busy}
               >
-                {busy ? "Saving..." : "Save changes"}
+                {busy ? "Saving..." : "Save all changes"}
               </button>
             </div>
 
+            {/* Brand & Hero */}
             <div className="admin-card">
               <h2 style={{ fontSize: "1.15rem", marginBottom: 16 }}>Brand & Hero</h2>
               <div className="form-grid">
                 <div className="form-field">
-                  <label className="form-label" htmlFor="cfg-company">Company name</label>
+                  <label className="form-label">Company name</label>
                   <input
-                    id="cfg-company"
                     className="form-input"
                     value={siteConfig.companyName}
-                    onChange={(e) =>
-                      setSiteConfig({ ...siteConfig, companyName: e.target.value })
-                    }
+                    onChange={(e) => setSiteConfig({ ...siteConfig, companyName: e.target.value })}
                     required
                   />
                 </div>
                 <div className="form-field">
-                  <label className="form-label" htmlFor="cfg-founder">Founder name</label>
+                  <label className="form-label">Founder name</label>
                   <input
-                    id="cfg-founder"
                     className="form-input"
                     value={siteConfig.founderName}
-                    onChange={(e) =>
-                      setSiteConfig({ ...siteConfig, founderName: e.target.value })
-                    }
+                    onChange={(e) => setSiteConfig({ ...siteConfig, founderName: e.target.value })}
                   />
                 </div>
                 <div className="form-field full">
-                  <label className="form-label" htmlFor="cfg-tagline">Tagline</label>
+                  <label className="form-label">Tagline</label>
                   <input
-                    id="cfg-tagline"
                     className="form-input"
                     value={siteConfig.tagline}
                     onChange={(e) => setSiteConfig({ ...siteConfig, tagline: e.target.value })}
@@ -932,21 +1115,17 @@ export default function AdminConsole() {
                   />
                 </div>
                 <div className="form-field full">
-                  <label className="form-label" htmlFor="cfg-hero-title">Hero headline</label>
+                  <label className="form-label">Hero headline</label>
                   <input
-                    id="cfg-hero-title"
                     className="form-input"
                     value={siteConfig.heroHeadline}
-                    onChange={(e) =>
-                      setSiteConfig({ ...siteConfig, heroHeadline: e.target.value })
-                    }
+                    onChange={(e) => setSiteConfig({ ...siteConfig, heroHeadline: e.target.value })}
                     required
                   />
                 </div>
                 <div className="form-field full">
-                  <label className="form-label" htmlFor="cfg-hero-sub">Hero subheadline</label>
+                  <label className="form-label">Hero summary / subheadline</label>
                   <textarea
-                    id="cfg-hero-sub"
                     className="form-textarea"
                     value={siteConfig.heroSubheadline}
                     onChange={(e) =>
@@ -956,11 +1135,37 @@ export default function AdminConsole() {
                   />
                 </div>
                 <div className="form-field">
-                  <label className="form-label" htmlFor="cfg-avail-text">
-                    Availability status label
-                  </label>
+                  <label className="form-label">Primary CTA button</label>
                   <input
-                    id="cfg-avail-text"
+                    className="form-input"
+                    value={siteConfig.primaryCtaLabel}
+                    onChange={(e) =>
+                      setSiteConfig({ ...siteConfig, primaryCtaLabel: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Secondary CTA button</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.secondaryCtaLabel}
+                    onChange={(e) =>
+                      setSiteConfig({ ...siteConfig, secondaryCtaLabel: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Hero visual URL</label>
+                  <input
+                    className="form-input"
+                    placeholder="/images/hero-architecture.jpg"
+                    value={siteConfig.heroImageUrl}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, heroImageUrl: e.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Availability label</label>
+                  <input
                     className="form-input"
                     value={siteConfig.availabilityText}
                     onChange={(e) =>
@@ -968,10 +1173,8 @@ export default function AdminConsole() {
                     }
                   />
                 </div>
-                <div className="form-field" style={{ justifyContent: "center" }}>
-                  <label
-                    style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}
-                  >
+                <div className="form-field full">
+                  <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
                     <input
                       type="checkbox"
                       checked={siteConfig.availableForWork}
@@ -979,30 +1182,105 @@ export default function AdminConsole() {
                         setSiteConfig({ ...siteConfig, availableForWork: e.target.checked })
                       }
                     />
-                    <span className="form-label">Currently accepting client projects</span>
+                    <span className="form-label">Show availability eyebrow on homepage</span>
                   </label>
                 </div>
                 <div className="form-field full">
-                  <label className="form-label" htmlFor="cfg-stats">
-                    Proof stats (one per line: <code>Value | Label</code>)
+                  <label className="form-label">
+                    Marquee ticker items (comma-separated)
                   </label>
-                  <textarea
-                    id="cfg-stats"
-                    className="form-textarea"
-                    value={statsText}
-                    onChange={(e) => setStatsText(e.target.value)}
+                  <input
+                    className="form-input"
+                    value={marqueeInput}
+                    onChange={(e) => setMarqueeInput(e.target.value)}
                   />
                 </div>
               </div>
             </div>
 
+            {/* Proof Stats Visual Editor */}
             <div className="admin-card">
-              <h2 style={{ fontSize: "1.15rem", marginBottom: 16 }}>About & Contact</h2>
-              <div className="form-grid">
-                <div className="form-field full">
-                  <label className="form-label" htmlFor="cfg-about-title">About headline</label>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 16,
+                }}
+              >
+                <h2 style={{ fontSize: "1.15rem" }}>Hero Stats Strip</h2>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={addStat}>
+                  <Plus size={14} /> Add stat
+                </button>
+              </div>
+              {(siteConfig.stats || []).map((st, idx) => (
+                <div
+                  key={idx}
+                  className="admin-list-editor-row"
+                  style={{ gridTemplateColumns: "140px 1fr 40px" }}
+                >
                   <input
-                    id="cfg-about-title"
+                    className="form-input"
+                    placeholder="40+"
+                    value={st.value}
+                    onChange={(e) => {
+                      const next = [...siteConfig.stats];
+                      next[idx] = { ...next[idx], value: e.target.value };
+                      setSiteConfig({ ...siteConfig, stats: next });
+                    }}
+                  />
+                  <input
+                    className="form-input"
+                    placeholder="Products shipped"
+                    value={st.label}
+                    onChange={(e) => {
+                      const next = [...siteConfig.stats];
+                      next[idx] = { ...next[idx], label: e.target.value };
+                      setSiteConfig({ ...siteConfig, stats: next });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    aria-label="Remove stat"
+                    onClick={() =>
+                      setSiteConfig({
+                        ...siteConfig,
+                        stats: siteConfig.stats.filter((_, i) => i !== idx),
+                      })
+                    }
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* About & All Section Headings */}
+            <div className="admin-card">
+              <h2 style={{ fontSize: "1.15rem", marginBottom: 16 }}>
+                About Summary & Contact Details
+              </h2>
+              <div className="form-grid">
+                <div className="form-field">
+                  <label className="form-label">About eyebrow</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.aboutEyebrow}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, aboutEyebrow: e.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Location</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.location}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, location: e.target.value })}
+                  />
+                </div>
+                <div className="form-field full">
+                  <label className="form-label">About headline</label>
+                  <input
                     className="form-input"
                     value={siteConfig.aboutHeadline}
                     onChange={(e) =>
@@ -1011,97 +1289,373 @@ export default function AdminConsole() {
                   />
                 </div>
                 <div className="form-field full">
-                  <label className="form-label" htmlFor="cfg-about-bio">About description</label>
+                  <label className="form-label">About summary / bio</label>
                   <textarea
-                    id="cfg-about-bio"
                     className="form-textarea"
+                    style={{ minHeight: 130 }}
                     value={siteConfig.aboutBio}
-                    onChange={(e) =>
-                      setSiteConfig({ ...siteConfig, aboutBio: e.target.value })
-                    }
+                    onChange={(e) => setSiteConfig({ ...siteConfig, aboutBio: e.target.value })}
                   />
                 </div>
                 <div className="form-field">
-                  <label className="form-label" htmlFor="cfg-email">Contact email</label>
+                  <label className="form-label">Contact email *</label>
                   <input
-                    id="cfg-email"
                     type="email"
                     className="form-input"
-                    value={siteConfig.contactEmail}
-                    onChange={(e) =>
-                      setSiteConfig({ ...siteConfig, contactEmail: e.target.value })
-                    }
                     required
+                    value={siteConfig.contactEmail}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, contactEmail: e.target.value })}
                   />
                 </div>
                 <div className="form-field">
-                  <label className="form-label" htmlFor="cfg-location">Location</label>
+                  <label className="form-label">Phone / WhatsApp (optional)</label>
                   <input
-                    id="cfg-location"
                     className="form-input"
-                    value={siteConfig.location}
-                    onChange={(e) =>
-                      setSiteConfig({ ...siteConfig, location: e.target.value })
-                    }
-                  />
-                </div>
-                <div className="form-field">
-                  <label className="form-label" htmlFor="cfg-github">GitHub URL</label>
-                  <input
-                    id="cfg-github"
-                    className="form-input"
-                    value={siteConfig.githubUrl}
-                    onChange={(e) =>
-                      setSiteConfig({ ...siteConfig, githubUrl: e.target.value })
-                    }
-                  />
-                </div>
-                <div className="form-field">
-                  <label className="form-label" htmlFor="cfg-linkedin">LinkedIn URL</label>
-                  <input
-                    id="cfg-linkedin"
-                    className="form-input"
-                    value={siteConfig.linkedinUrl}
-                    onChange={(e) =>
-                      setSiteConfig({ ...siteConfig, linkedinUrl: e.target.value })
-                    }
+                    value={siteConfig.contactPhone}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, contactPhone: e.target.value })}
                   />
                 </div>
               </div>
             </div>
 
             <div className="admin-card">
-              <h2 style={{ fontSize: "1.15rem", marginBottom: 16 }}>Default SEO Metadata</h2>
+              <h2 style={{ fontSize: "1.15rem", marginBottom: 16 }}>
+                Homepage Section Headings
+              </h2>
               <div className="form-grid">
-                <div className="form-field full">
-                  <label className="form-label" htmlFor="cfg-seo-title">Meta title</label>
+                <div className="form-field">
+                  <label className="form-label">Services title</label>
                   <input
-                    id="cfg-seo-title"
                     className="form-input"
-                    maxLength={120}
-                    value={siteConfig.seoTitle}
+                    value={siteConfig.servicesTitle}
                     onChange={(e) =>
-                      setSiteConfig({ ...siteConfig, seoTitle: e.target.value })
+                      setSiteConfig({ ...siteConfig, servicesTitle: e.target.value })
                     }
-                    required
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">AI Workflows title</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.workflowsTitle}
+                    onChange={(e) =>
+                      setSiteConfig({ ...siteConfig, workflowsTitle: e.target.value })
+                    }
                   />
                 </div>
                 <div className="form-field full">
-                  <label className="form-label" htmlFor="cfg-seo-desc">Meta description</label>
+                  <label className="form-label">Services subtitle</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.servicesSubtitle}
+                    onChange={(e) =>
+                      setSiteConfig({ ...siteConfig, servicesSubtitle: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="form-field full">
+                  <label className="form-label">AI Workflows subtitle</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.workflowsSubtitle}
+                    onChange={(e) =>
+                      setSiteConfig({ ...siteConfig, workflowsSubtitle: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Selected Work title</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.workTitle}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, workTitle: e.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Testimonials title</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.testimonialsTitle}
+                    onChange={(e) =>
+                      setSiteConfig({ ...siteConfig, testimonialsTitle: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="form-field full">
+                  <label className="form-label">Selected Work subtitle</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.workSubtitle}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, workSubtitle: e.target.value })}
+                  />
+                </div>
+                <div className="form-field full">
+                  <label className="form-label">Testimonials subtitle</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.testimonialsSubtitle}
+                    onChange={(e) =>
+                      setSiteConfig({ ...siteConfig, testimonialsSubtitle: e.target.value })
+                    }
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Process title</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.processTitle}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, processTitle: e.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">FAQ title</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.faqTitle}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, faqTitle: e.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Bottom CTA headline</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.ctaHeadline}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, ctaHeadline: e.target.value })}
+                  />
+                </div>
+                <div className="form-field">
+                  <label className="form-label">Bottom CTA subtitle</label>
+                  <input
+                    className="form-input"
+                    value={siteConfig.ctaSubtitle}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, ctaSubtitle: e.target.value })}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Process Steps Visual Editor */}
+            <div className="admin-card">
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 16,
+                }}
+              >
+                <h2 style={{ fontSize: "1.15rem" }}>Process Steps</h2>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={addProcessStep}
+                >
+                  <Plus size={14} /> Add step
+                </button>
+              </div>
+              {(siteConfig.processSteps || []).map((step, idx) => (
+                <div
+                  key={idx}
+                  className="admin-list-editor-row"
+                  style={{ gridTemplateColumns: "68px 220px 1fr 40px" }}
+                >
+                  <input
+                    className="form-input"
+                    value={step.num}
+                    onChange={(e) => {
+                      const next = [...(siteConfig.processSteps || [])];
+                      next[idx] = { ...next[idx], num: e.target.value };
+                      setSiteConfig({ ...siteConfig, processSteps: next });
+                    }}
+                  />
+                  <input
+                    className="form-input"
+                    placeholder="Step title"
+                    value={step.title}
+                    onChange={(e) => {
+                      const next = [...(siteConfig.processSteps || [])];
+                      next[idx] = { ...next[idx], title: e.target.value };
+                      setSiteConfig({ ...siteConfig, processSteps: next });
+                    }}
+                  />
+                  <input
+                    className="form-input"
+                    placeholder="Step description"
+                    value={step.desc}
+                    onChange={(e) => {
+                      const next = [...(siteConfig.processSteps || [])];
+                      next[idx] = { ...next[idx], desc: e.target.value };
+                      setSiteConfig({ ...siteConfig, processSteps: next });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-danger btn-sm"
+                    aria-label="Remove step"
+                    onClick={() =>
+                      setSiteConfig({
+                        ...siteConfig,
+                        processSteps: (siteConfig.processSteps || []).filter((_, i) => i !== idx),
+                      })
+                    }
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* Default SEO */}
+            <div className="admin-card">
+              <h2 style={{ fontSize: "1.15rem", marginBottom: 16 }}>Default SEO Metadata</h2>
+              <div className="form-grid">
+                <div className="form-field full">
+                  <label className="form-label">Meta title</label>
+                  <input
+                    className="form-input"
+                    maxLength={120}
+                    required
+                    value={siteConfig.seoTitle}
+                    onChange={(e) => setSiteConfig({ ...siteConfig, seoTitle: e.target.value })}
+                  />
+                </div>
+                <div className="form-field full">
+                  <label className="form-label">Meta description</label>
                   <textarea
-                    id="cfg-seo-desc"
                     className="form-textarea"
                     maxLength={280}
+                    required
                     value={siteConfig.seoDescription}
                     onChange={(e) =>
                       setSiteConfig({ ...siteConfig, seoDescription: e.target.value })
                     }
-                    required
                   />
                 </div>
               </div>
             </div>
           </form>
+        ) : null}
+
+        {/* SOCIAL LINKS WITH PROPER ICON PICKER */}
+        {tab === "socials" ? (
+          <div>
+            <div className="admin-header">
+              <div>
+                <h1 style={{ fontSize: "2rem" }}>Social Links</h1>
+                <p style={{ color: "var(--ink-secondary)", marginTop: 4 }}>
+                  Add or remove social profiles with proper brand icons shown across Hero,
+                  About, Contact, and Footer.
+                </p>
+              </div>
+              <div style={{ display: "flex", gap: 10 }}>
+                <button type="button" className="btn btn-secondary" onClick={addSocial}>
+                  <Plus size={16} /> Add social
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  disabled={busy}
+                  onClick={() => saveSiteSettings()}
+                >
+                  {busy ? "Saving..." : "Save socials"}
+                </button>
+              </div>
+            </div>
+
+            <div className="admin-card">
+              {(siteConfig.socials || []).length === 0 ? (
+                <p style={{ color: "var(--ink-muted)", textAlign: "center", padding: 24 }}>
+                  No social links added yet. Click &ldquo;Add social&rdquo; to start.
+                </p>
+              ) : (
+                (siteConfig.socials || []).map((soc, idx) => (
+                  <div
+                    key={soc.id || idx}
+                    className="admin-list-editor-row"
+                    style={{ gridTemplateColumns: "42px 170px 150px 1fr 40px" }}
+                  >
+                    <div
+                      className="social-icon-only"
+                      style={{ width: 40, height: 40, pointerEvents: "none" }}
+                    >
+                      <SocialIcon iconKey={soc.iconKey} size={18} />
+                    </div>
+                    <select
+                      className="form-select"
+                      value={soc.iconKey}
+                      onChange={(e) => {
+                        const key = e.target.value as SocialIconKey;
+                        const opt = SOCIAL_PLATFORM_OPTIONS.find((o) => o.key === key);
+                        const next = [...(siteConfig.socials || [])];
+                        next[idx] = {
+                          ...next[idx],
+                          iconKey: key,
+                          platform: opt?.label || key,
+                          label: next[idx].label || opt?.label || key,
+                        };
+                        setSiteConfig({ ...siteConfig, socials: next });
+                      }}
+                    >
+                      {SOCIAL_PLATFORM_OPTIONS.map((opt) => (
+                        <option key={opt.key} value={opt.key}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      className="form-input"
+                      placeholder="Display label"
+                      value={soc.label}
+                      onChange={(e) => {
+                        const next = [...(siteConfig.socials || [])];
+                        next[idx] = { ...next[idx], label: e.target.value };
+                        setSiteConfig({ ...siteConfig, socials: next });
+                      }}
+                    />
+                    <input
+                      className="form-input"
+                      placeholder="https://... or mailto:..."
+                      value={soc.url}
+                      onChange={(e) => {
+                        const next = [...(siteConfig.socials || [])];
+                        next[idx] = { ...next[idx], url: e.target.value };
+                        setSiteConfig({ ...siteConfig, socials: next });
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-danger btn-sm"
+                      aria-label="Remove social"
+                      onClick={() =>
+                        setSiteConfig({
+                          ...siteConfig,
+                          socials: (siteConfig.socials || []).filter((_, i) => i !== idx),
+                        })
+                      }
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))
+              )}
+
+              {(siteConfig.socials || []).length > 0 ? (
+                <div style={{ marginTop: 24, paddingTop: 18, borderTop: "1px solid var(--border)" }}>
+                  <div className="mono-meta" style={{ marginBottom: 10 }}>
+                    Live Preview
+                  </div>
+                  <div className="social-strip">
+                    {(siteConfig.socials || []).map((soc) => (
+                      <span key={soc.id} className="social-link-btn">
+                        <SocialIcon iconKey={soc.iconKey} size={15} />
+                        <span>{soc.label || soc.platform}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
         ) : null}
 
         {/* PROJECTS */}
@@ -1117,7 +1671,7 @@ export default function AdminConsole() {
               <button
                 id="new-project-btn"
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-accent"
                 onClick={() => startEditProject()}
               >
                 <Plus size={16} /> New project
@@ -1241,7 +1795,6 @@ export default function AdminConsole() {
                     <label className="form-label">Tech stack (comma-separated)</label>
                     <input
                       className="form-input"
-                      placeholder="Next.js, Spring Boot, AI Agents"
                       value={projectTechInput}
                       onChange={(e) => setProjectTechInput(e.target.value)}
                     />
@@ -1250,7 +1803,6 @@ export default function AdminConsole() {
                     <label className="form-label">Cover image URL</label>
                     <input
                       className="form-input"
-                      placeholder="/images/project-ai-agent.jpg"
                       value={editingProject.coverImageUrl}
                       onChange={(e) =>
                         setEditingProject({
@@ -1273,7 +1825,6 @@ export default function AdminConsole() {
                     <label className="form-label">Live URL</label>
                     <input
                       className="form-input"
-                      placeholder="https://..."
                       value={editingProject.liveUrl}
                       onChange={(e) =>
                         setEditingProject({ ...editingProject, liveUrl: e.target.value })
@@ -1284,7 +1835,6 @@ export default function AdminConsole() {
                     <label className="form-label">GitHub / Repo URL</label>
                     <input
                       className="form-input"
-                      placeholder="https://github.com/..."
                       value={editingProject.repoUrl}
                       onChange={(e) =>
                         setEditingProject({ ...editingProject, repoUrl: e.target.value })
@@ -1333,11 +1883,11 @@ export default function AdminConsole() {
                           })
                         }
                       />
-                      Featured on home
+                      Featured
                     </label>
                   </div>
                   <div className="form-field">
-                    <label className="form-label">SEO title (optional)</label>
+                    <label className="form-label">SEO title</label>
                     <input
                       className="form-input"
                       value={editingProject.seoTitle}
@@ -1347,7 +1897,7 @@ export default function AdminConsole() {
                     />
                   </div>
                   <div className="form-field">
-                    <label className="form-label">SEO description (optional)</label>
+                    <label className="form-label">SEO description</label>
                     <input
                       className="form-input"
                       value={editingProject.seoDescription}
@@ -1361,7 +1911,7 @@ export default function AdminConsole() {
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
-                  <button type="submit" className="btn btn-primary" disabled={busy}>
+                  <button type="submit" className="btn btn-accent" disabled={busy}>
                     Save project
                   </button>
                   <button
@@ -1400,11 +1950,6 @@ export default function AdminConsole() {
                         >
                           {p.published ? "Published" : "Draft"}
                         </span>
-                        {p.featured ? (
-                          <span className="status-badge badge-new" style={{ marginLeft: 6 }}>
-                            Featured
-                          </span>
-                        ) : null}
                       </td>
                       <td className="mono-meta">{p.sortOrder}</td>
                       <td>
@@ -1419,7 +1964,6 @@ export default function AdminConsole() {
                           <button
                             type="button"
                             className="btn btn-danger btn-sm"
-                            aria-label={`Delete ${p.title}`}
                             onClick={() => removeDoc("projects", p.id, p.title)}
                           >
                             <Trash2 size={14} />
@@ -1428,14 +1972,6 @@ export default function AdminConsole() {
                       </td>
                     </tr>
                   ))}
-                  {projects.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} style={{ textAlign: "center", color: "var(--ink-muted)" }}>
-                        No projects yet. Click &ldquo;New project&rdquo; or seed default content
-                        from Overview.
-                      </td>
-                    </tr>
-                  ) : null}
                 </tbody>
               </table>
             </div>
@@ -1449,12 +1985,12 @@ export default function AdminConsole() {
               <div>
                 <h1 style={{ fontSize: "2rem" }}>Services</h1>
                 <p style={{ color: "var(--ink-secondary)", marginTop: 4 }}>
-                  Customize your freelance offerings, pricing anchors, and deliverables.
+                  Customize your offerings, starting prices, timelines, and deliverables.
                 </p>
               </div>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-accent"
                 onClick={() => startEditService()}
               >
                 <Plus size={16} /> New service
@@ -1489,7 +2025,7 @@ export default function AdminConsole() {
                     />
                   </div>
                   <div className="form-field">
-                    <label className="form-label">Typical timeline</label>
+                    <label className="form-label">Timeline</label>
                     <input
                       className="form-input"
                       value={editingService.timeline}
@@ -1548,7 +2084,7 @@ export default function AdminConsole() {
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-                  <button type="submit" className="btn btn-primary" disabled={busy}>
+                  <button type="submit" className="btn btn-accent" disabled={busy}>
                     Save service
                   </button>
                   <button
@@ -1614,19 +2150,19 @@ export default function AdminConsole() {
           </div>
         ) : null}
 
-        {/* TESTIMONIALS */}
+        {/* TESTIMONIALS (with Public Moderation Queue!) */}
         {tab === "testimonials" ? (
           <div>
             <div className="admin-header">
               <div>
                 <h1 style={{ fontSize: "2rem" }}>Testimonials</h1>
                 <p style={{ color: "var(--ink-secondary)", marginTop: 4 }}>
-                  Curate verified client feedback displayed on your homepage.
+                  Manage client reviews and approve public submissions before they go live.
                 </p>
               </div>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-accent"
                 onClick={() =>
                   setEditingTestimonial({
                     ...EMPTY_TESTIMONIAL,
@@ -1634,8 +2170,35 @@ export default function AdminConsole() {
                   })
                 }
               >
-                <Plus size={16} /> New testimonial
+                <Plus size={16} /> Add testimonial
               </button>
+            </div>
+
+            <div className="filter-bar" style={{ marginBottom: 20 }}>
+              {(
+                [
+                  { id: "all", label: `All (${testimonials.length})` },
+                  { id: "pending", label: `Pending Review (${pendingTestimonialsCount})` },
+                  {
+                    id: "published",
+                    label: `Published (${testimonials.length - pendingTestimonialsCount})`,
+                  },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`filter-pill${testimonialFilter === f.id ? " active" : ""}`}
+                  style={
+                    testimonialFilter === f.id
+                      ? { background: "var(--ink)", color: "var(--bg)" }
+                      : undefined
+                  }
+                  onClick={() => setTestimonialFilter(f.id)}
+                >
+                  {f.label}
+                </button>
+              ))}
             </div>
 
             {editingTestimonial ? (
@@ -1695,6 +2258,40 @@ export default function AdminConsole() {
                       }
                     />
                   </div>
+                  <div className="form-field">
+                    <label className="form-label">Rating</label>
+                    <div style={{ display: "flex", gap: 6 }}>
+                      {[1, 2, 3, 4, 5].map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          className={`star-btn${(editingTestimonial.rating || 5) >= r ? " active" : ""}`}
+                          onClick={() =>
+                            setEditingTestimonial({ ...editingTestimonial, rating: r })
+                          }
+                        >
+                          <Star
+                            size={16}
+                            fill={(editingTestimonial.rating || 5) >= r ? "currentColor" : "none"}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="form-field">
+                    <label className="form-label">Sort order</label>
+                    <input
+                      type="number"
+                      className="form-input"
+                      value={editingTestimonial.sortOrder}
+                      onChange={(e) =>
+                        setEditingTestimonial({
+                          ...editingTestimonial,
+                          sortOrder: Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
                   <div className="form-field full">
                     <label className="form-label">Quote *</label>
                     <textarea
@@ -1721,12 +2318,12 @@ export default function AdminConsole() {
                           })
                         }
                       />
-                      Published
+                      Approved / Published
                     </label>
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-                  <button type="submit" className="btn btn-primary" disabled={busy}>
+                  <button type="submit" className="btn btn-accent" disabled={busy}>
                     Save testimonial
                   </button>
                   <button
@@ -1744,31 +2341,53 @@ export default function AdminConsole() {
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Client</th>
-                    <th>Quote</th>
+                    <th>Author</th>
+                    <th>Quote & Rating</th>
                     <th>Status</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {testimonials.map((t) => (
+                  {visibleTestimonials.map((t) => (
                     <tr key={t.id}>
                       <td>
                         <strong>{t.authorName}</strong>
                         <div className="mono-meta">
-                          {t.authorRole}, {t.company}
+                          {t.authorRole}
+                          {t.authorRole ? ", " : ""}
+                          {t.company}
                         </div>
+                        {t.source === "public" ? (
+                          <span className="status-badge badge-new" style={{ marginTop: 6 }}>
+                            Public submission
+                          </span>
+                        ) : null}
                       </td>
-                      <td style={{ maxWidth: 420 }}>{t.quote}</td>
+                      <td style={{ maxWidth: 420 }}>
+                        <div className="rating-row" style={{ marginBottom: 6 }}>
+                          {Array.from({ length: t.rating || 5 }).map((_, i) => (
+                            <Star key={i} size={12} fill="currentColor" />
+                          ))}
+                        </div>
+                        <div>{t.quote}</div>
+                      </td>
                       <td>
                         <span
-                          className={`status-badge ${t.published ? "badge-published" : "badge-draft"}`}
+                          className={`status-badge ${t.published ? "badge-published" : "badge-warn"}`}
                         >
-                          {t.published ? "Published" : "Draft"}
+                          {t.published ? "Published" : "Pending"}
                         </span>
                       </td>
                       <td>
-                        <div style={{ display: "flex", gap: 8 }}>
+                        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                          <button
+                            type="button"
+                            className={`btn btn-sm ${t.published ? "btn-secondary" : "btn-accent"}`}
+                            onClick={() => toggleTestimonialPublish(t)}
+                          >
+                            <CheckCircle2 size={14} />
+                            {t.published ? "Hide" : "Approve"}
+                          </button>
                           <button
                             type="button"
                             className="btn btn-secondary btn-sm"
@@ -1787,6 +2406,13 @@ export default function AdminConsole() {
                       </td>
                     </tr>
                   ))}
+                  {visibleTestimonials.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} style={{ textAlign: "center", color: "var(--ink-muted)" }}>
+                        No testimonials match this filter.
+                      </td>
+                    </tr>
+                  ) : null}
                 </tbody>
               </table>
             </div>
@@ -1805,7 +2431,7 @@ export default function AdminConsole() {
               </div>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn btn-accent"
                 onClick={() => setEditingFaq({ ...EMPTY_FAQ, sortOrder: faqs.length + 1 })}
               >
                 <Plus size={16} /> New FAQ
@@ -1862,7 +2488,7 @@ export default function AdminConsole() {
                   </div>
                 </div>
                 <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
-                  <button type="submit" className="btn btn-primary" disabled={busy}>
+                  <button type="submit" className="btn btn-accent" disabled={busy}>
                     Save FAQ
                   </button>
                   <button
@@ -1990,7 +2616,6 @@ export default function AdminConsole() {
                       <button
                         type="button"
                         className="btn btn-danger btn-sm"
-                        aria-label={`Delete inquiry from ${inq.name}`}
                         onClick={() => removeDoc("inquiries", inq.id, inq.name)}
                       >
                         <Trash2 size={14} />

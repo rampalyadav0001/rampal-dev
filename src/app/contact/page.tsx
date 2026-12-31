@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import ContactForm from "@/components/ContactForm";
 import FaqAccordion from "@/components/FaqAccordion";
+import { Reveal } from "@/components/MotionPrimitives";
+import { resolveSocialLinks, SocialIcon } from "@/components/SocialIcon";
 import { getSiteBundle } from "@/lib/content-service";
 
 export const dynamic = "force-dynamic";
@@ -14,12 +16,13 @@ export const metadata: Metadata = {
 
 export default async function ContactPage() {
   const { config, faqs } = await getSiteBundle();
+  const socials = resolveSocialLinks(config);
 
   return (
     <section className="section">
       <div className="container">
         <div className="contact-layout">
-          <div>
+          <Reveal>
             <span className="mono-label">Contact</span>
             <h1 className="section-title" style={{ marginTop: 10 }}>
               Let&apos;s scope your next build.
@@ -49,6 +52,13 @@ export default async function ContactPage() {
                 </a>
               </div>
 
+              {config.contactPhone ? (
+                <div>
+                  <div className="mono-meta">Phone / WhatsApp</div>
+                  <div style={{ fontWeight: 600, marginTop: 2 }}>{config.contactPhone}</div>
+                </div>
+              ) : null}
+
               <div>
                 <div className="mono-meta">Availability</div>
                 <div style={{ fontWeight: 600, marginTop: 2 }}>{config.availabilityText}</div>
@@ -58,18 +68,44 @@ export default async function ContactPage() {
                 <div className="mono-meta">Location</div>
                 <div style={{ fontWeight: 600, marginTop: 2 }}>{config.location}</div>
               </div>
-            </div>
-          </div>
 
-          <ContactForm />
+              {socials.length > 0 ? (
+                <div>
+                  <div className="mono-meta" style={{ marginBottom: 10 }}>
+                    Social Profiles
+                  </div>
+                  <div className="social-strip">
+                    {socials.map((soc) => (
+                      <a
+                        key={soc.id}
+                        href={soc.url}
+                        target={soc.url.startsWith("mailto:") ? undefined : "_blank"}
+                        rel={soc.url.startsWith("mailto:") ? undefined : "noreferrer"}
+                        className="social-link-btn"
+                      >
+                        <SocialIcon iconKey={soc.iconKey} size={15} />
+                        <span>{soc.label || soc.platform}</span>
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </Reveal>
+
+          <Reveal delay={0.1}>
+            <ContactForm />
+          </Reveal>
         </div>
 
         {faqs.length > 0 ? (
-          <div style={{ marginTop: 96, maxWidth: 880 }}>
-            <span className="mono-label">FAQ</span>
-            <h2 className="section-title" style={{ marginBottom: 24 }}>
-              Before you reach out.
-            </h2>
+          <div style={{ marginTop: 96, maxWidth: 900 }}>
+            <Reveal>
+              <span className="mono-label">{config.faqEyebrow || "FAQ"}</span>
+              <h2 className="section-title" style={{ marginBottom: 24 }}>
+                {config.faqTitle || "Before you reach out."}
+              </h2>
+            </Reveal>
             <FaqAccordion faqs={faqs} />
           </div>
         ) : null}
