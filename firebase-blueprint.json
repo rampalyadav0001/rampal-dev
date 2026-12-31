@@ -1,0 +1,171 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "Site Configuration",
+      "description": "Company-wide branding, hero copy, contact details, social links, stats, and default SEO metadata editable from the admin panel.",
+      "type": "object",
+      "properties": {
+        "companyName": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 140 },
+        "availabilityText": { "type": "string", "maxLength": 100 },
+        "availableForWork": { "type": "boolean" },
+        "heroHeadline": { "type": "string", "maxLength": 180 },
+        "heroSubheadline": { "type": "string", "maxLength": 420 },
+        "primaryCtaLabel": { "type": "string", "maxLength": 40 },
+        "secondaryCtaLabel": { "type": "string", "maxLength": 40 },
+        "aboutHeadline": { "type": "string", "maxLength": 160 },
+        "aboutBio": { "type": "string", "maxLength": 1500 },
+        "founderName": { "type": "string", "maxLength": 80 },
+        "location": { "type": "string", "maxLength": 80 },
+        "contactEmail": { "type": "string", "maxLength": 120 },
+        "contactPhone": { "type": "string", "maxLength": 40 },
+        "githubUrl": { "type": "string", "maxLength": 240 },
+        "linkedinUrl": { "type": "string", "maxLength": 240 },
+        "xUrl": { "type": "string", "maxLength": 240 },
+        "seoTitle": { "type": "string", "maxLength": 120 },
+        "seoDescription": { "type": "string", "maxLength": 280 },
+        "stats": {
+          "type": "array",
+          "description": "Short key-value proof metrics displayed below the hero."
+        },
+        "updatedAt": { "type": "string", "maxLength": 60 },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "companyName",
+        "tagline",
+        "heroHeadline",
+        "heroSubheadline",
+        "contactEmail",
+        "seoTitle",
+        "seoDescription",
+        "updatedAt"
+      ]
+    },
+    "Service": {
+      "title": "Service Offering",
+      "description": "Freelance engineering services offered by rampal.dev.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 100 },
+        "slug": { "type": "string", "maxLength": 80, "pattern": "^[a-z0-9-]+$" },
+        "summary": { "type": "string", "maxLength": 500 },
+        "deliverables": { "type": "array" },
+        "startingPrice": { "type": "string", "maxLength": 60 },
+        "timeline": { "type": "string", "maxLength": 60 },
+        "iconKey": { "type": "string", "maxLength": 30 },
+        "sortOrder": { "type": "number" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 60 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "slug", "summary", "published", "sortOrder", "updatedAt", "ownerId"]
+    },
+    "Project": {
+      "title": "Showcase Project",
+      "description": "Portfolio case study managed through the admin panel and publicly displayed when published.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 100, "pattern": "^[a-z0-9-]+$" },
+        "category": { "type": "string", "maxLength": 60 },
+        "clientName": { "type": "string", "maxLength": 80 },
+        "year": { "type": "string", "maxLength": 12 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "challenge": { "type": "string", "maxLength": 2000 },
+        "solution": { "type": "string", "maxLength": 2000 },
+        "impact": { "type": "string", "maxLength": 1200 },
+        "metrics": { "type": "array" },
+        "techStack": { "type": "array" },
+        "coverImageUrl": { "type": "string", "maxLength": 500 },
+        "liveUrl": { "type": "string", "maxLength": 300 },
+        "repoUrl": { "type": "string", "maxLength": 300 },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "seoTitle": { "type": "string", "maxLength": 120 },
+        "seoDescription": { "type": "string", "maxLength": 280 },
+        "updatedAt": { "type": "string", "maxLength": 60 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["title", "slug", "category", "summary", "published", "featured", "sortOrder", "updatedAt", "ownerId"]
+    },
+    "Testimonial": {
+      "title": "Client Testimonial",
+      "description": "Client quote displayed on the marketing site.",
+      "type": "object",
+      "properties": {
+        "authorName": { "type": "string", "maxLength": 80 },
+        "authorRole": { "type": "string", "maxLength": 80 },
+        "company": { "type": "string", "maxLength": 80 },
+        "quote": { "type": "string", "maxLength": 800 },
+        "projectTitle": { "type": "string", "maxLength": 120 },
+        "rating": { "type": "number" },
+        "sortOrder": { "type": "number" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 60 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["authorName", "company", "quote", "published", "sortOrder", "updatedAt", "ownerId"]
+    },
+    "Faq": {
+      "title": "FAQ Entry",
+      "description": "Frequently asked question displayed on the homepage and contact page.",
+      "type": "object",
+      "properties": {
+        "question": { "type": "string", "maxLength": 220 },
+        "answer": { "type": "string", "maxLength": 1200 },
+        "sortOrder": { "type": "number" },
+        "published": { "type": "boolean" },
+        "updatedAt": { "type": "string", "maxLength": 60 },
+        "ownerId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["question", "answer", "published", "sortOrder", "updatedAt", "ownerId"]
+    },
+    "Inquiry": {
+      "title": "Client Inquiry",
+      "description": "Project lead submitted through the public contact form via the validated server API and managed in the admin panel.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 160 },
+        "company": { "type": "string", "maxLength": 120 },
+        "serviceInterest": { "type": "string", "maxLength": 80 },
+        "budgetRange": { "type": "string", "maxLength": 60 },
+        "timeline": { "type": "string", "maxLength": 60 },
+        "message": { "type": "string", "maxLength": 3000 },
+        "status": { "type": "string", "maxLength": 30 },
+        "adminNotes": { "type": "string", "maxLength": 1500 },
+        "createdAt": { "type": "string", "maxLength": 60 },
+        "updatedAt": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["name", "email", "message", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/siteConfig/{docId}": {
+      "schema": "SiteConfig",
+      "description": "Global editable website configuration (document ID: main)."
+    },
+    "/services/{serviceId}": {
+      "schema": "Service",
+      "description": "Published and draft freelance service offerings."
+    },
+    "/projects/{projectId}": {
+      "schema": "Project",
+      "description": "Published and draft portfolio showcase projects."
+    },
+    "/testimonials/{testimonialId}": {
+      "schema": "Testimonial",
+      "description": "Published and draft client testimonials."
+    },
+    "/faqs/{faqId}": {
+      "schema": "Faq",
+      "description": "Published and draft FAQs."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": "Inquiry",
+      "description": "Server-ingested client contact inquiries readable and manageable by admins only."
+    }
+  }
+}

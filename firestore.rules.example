@@ -1,0 +1,264 @@
+rules_version = '2';
+
+// Assumed Data Model (database: rampal-dev-db):
+// - siteConfig/{docId} (ID: "main"): companyName, tagline, availabilityText, availableForWork, heroHeadline, heroSubheadline, primaryCtaLabel, secondaryCtaLabel, aboutHeadline, aboutBio, founderName, location, contactEmail (<= 120), contactPhone, githubUrl, linkedinUrl, xUrl, seoTitle, seoDescription, stats (list <= 10), updatedAt (ISO-8601), updatedBy
+// - services/{serviceId}: title, slug (<= 80), summary, deliverables (list <= 20), startingPrice, timeline, iconKey, sortOrder (int 0..10000), published (bool), updatedAt (ISO-8601), ownerId
+// - projects/{projectId}: title, slug (<= 100), category, clientName, year, summary, challenge, solution, impact, metrics (list <= 12), techStack (list <= 20), coverImageUrl, liveUrl, repoUrl, featured (bool), published (bool), sortOrder (int 0..10000), seoTitle, seoDescription, updatedAt (ISO-8601), ownerId
+// - testimonials/{testimonialId}: authorName, authorRole, company, quote, projectTitle, rating (int 1..5), sortOrder (int 0..10000), published (bool), updatedAt (ISO-8601), ownerId
+// - faqs/{faqId}: question, answer, sortOrder (int 0..10000), published (bool), updatedAt (ISO-8601), ownerId
+// - inquiries/{inquiryId}: name, email, company, serviceInterest, budgetRange, timeline, message, status, adminNotes, createdAt (ISO-8601), updatedAt (ISO-8601)
+//
+// Access Matrix:
+// Public marketing reads and public inquiry submissions are handled server-side by Next.js via firebase-admin.
+// Client Web SDK is used solely inside the authenticated Admin Console by the verified studio owner.
+// - siteConfig/main, services, projects, testimonials, faqs -> get/list/create/update/delete: isAdmin() only (strict schema & bounds)
+// - inquiries -> get/list/update/delete: isAdmin() only; create: denied from client SDK (server-only via firebase-admin); update: status, adminNotes, updatedAt only
+// - default -> deny all
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.get('email', '') == 'owner@example.com'
+        && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidEmail(email, maxLen) {
+      return email is string
+        && email.size() <= maxLen
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isValidIsoDate(val) {
+      return val is string
+        && val.size() >= 20
+        && val.size() <= 40
+        && val.matches("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,9})?(Z|[+-][0-9]{2}:[0-9]{2})$");
+    }
+
+    function isValidOptionalUrl(data, key, maxLen) {
+      return !(key in data)
+        || (data[key] is string
+            && data[key].size() <= maxLen
+            && (data[key] == '' || data[key] == '/' || data[key].matches("^https://.*") || data[key].matches("^/[^/].*")));
+    }
+
+    function isValidSlug(slug, maxLen) {
+      return slug is string && slug.size() >= 1 && slug.size() <= maxLen && slug.matches("^[a-z0-9-]+$");
+    }
+
+    function isValidSortOrder(val) {
+      return val is int && val >= 0 && val <= 10000;
+    }
+
+    function isValidList(val, maxItems) {
+      return val is list && val.size() <= maxItems;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function canKeepOrAdoptOwner() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId'])
+        || (resource.data.get('ownerId', 'system') == 'system' && request.resource.data.ownerId == request.auth.uid);
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll([
+          'companyName', 'tagline', 'heroHeadline', 'heroSubheadline',
+          'contactEmail', 'seoTitle', 'seoDescription', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'companyName', 'tagline', 'availabilityText', 'availableForWork',
+          'heroHeadline', 'heroSubheadline', 'primaryCtaLabel', 'secondaryCtaLabel',
+          'aboutHeadline', 'aboutBio', 'founderName', 'location',
+          'contactEmail', 'contactPhone', 'githubUrl', 'linkedinUrl', 'xUrl',
+          'seoTitle', 'seoDescription', 'stats', 'updatedAt', 'updatedBy'
+        ])
+        && isValidString(data.companyName, 1, 80)
+        && isValidString(data.tagline, 1, 140)
+        && isValidOptionalString(data, 'availabilityText', 100)
+        && (!('availableForWork' in data) || data.availableForWork is bool)
+        && isValidString(data.heroHeadline, 1, 180)
+        && isValidString(data.heroSubheadline, 1, 420)
+        && isValidOptionalString(data, 'primaryCtaLabel', 40)
+        && isValidOptionalString(data, 'secondaryCtaLabel', 40)
+        && isValidOptionalString(data, 'aboutHeadline', 160)
+        && isValidOptionalString(data, 'aboutBio', 1500)
+        && isValidOptionalString(data, 'founderName', 80)
+        && isValidOptionalString(data, 'location', 80)
+        && isValidEmail(data.contactEmail, 120)
+        && isValidOptionalString(data, 'contactPhone', 40)
+        && isValidOptionalUrl(data, 'githubUrl', 240)
+        && isValidOptionalUrl(data, 'linkedinUrl', 240)
+        && isValidOptionalUrl(data, 'xUrl', 240)
+        && isValidString(data.seoTitle, 1, 120)
+        && isValidString(data.seoDescription, 1, 280)
+        && (!('stats' in data) || isValidList(data.stats, 10))
+        && isValidIsoDate(data.updatedAt)
+        && (!('updatedBy' in data) || data.updatedBy == request.auth.uid);
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll([
+          'title', 'slug', 'summary', 'published', 'sortOrder', 'updatedAt', 'ownerId'
+        ])
+        && data.keys().hasOnly([
+          'title', 'slug', 'summary', 'deliverables', 'startingPrice',
+          'timeline', 'iconKey', 'sortOrder', 'published', 'updatedAt', 'ownerId'
+        ])
+        && isValidString(data.title, 1, 100)
+        && isValidSlug(data.slug, 80)
+        && isValidString(data.summary, 1, 500)
+        && (!('deliverables' in data) || isValidList(data.deliverables, 20))
+        && isValidOptionalString(data, 'startingPrice', 60)
+        && isValidOptionalString(data, 'timeline', 60)
+        && isValidOptionalString(data, 'iconKey', 30)
+        && isValidSortOrder(data.sortOrder)
+        && data.published is bool
+        && isValidIsoDate(data.updatedAt)
+        && isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'title', 'slug', 'category', 'summary', 'published', 'featured',
+          'sortOrder', 'updatedAt', 'ownerId'
+        ])
+        && data.keys().hasOnly([
+          'title', 'slug', 'category', 'clientName', 'year', 'summary',
+          'challenge', 'solution', 'impact', 'metrics', 'techStack',
+          'coverImageUrl', 'liveUrl', 'repoUrl', 'featured', 'published',
+          'sortOrder', 'seoTitle', 'seoDescription', 'updatedAt', 'ownerId'
+        ])
+        && isValidString(data.title, 1, 120)
+        && isValidSlug(data.slug, 100)
+        && data.category in [
+          'Web Development', 'Mobile App', 'AI Agentic Workflow',
+          'Automation', 'Custom Systems'
+        ]
+        && isValidOptionalString(data, 'clientName', 80)
+        && isValidOptionalString(data, 'year', 12)
+        && isValidString(data.summary, 1, 400)
+        && isValidOptionalString(data, 'challenge', 2000)
+        && isValidOptionalString(data, 'solution', 2000)
+        && isValidOptionalString(data, 'impact', 1200)
+        && (!('metrics' in data) || isValidList(data.metrics, 12))
+        && (!('techStack' in data) || isValidList(data.techStack, 20))
+        && isValidOptionalUrl(data, 'coverImageUrl', 500)
+        && isValidOptionalUrl(data, 'liveUrl', 300)
+        && isValidOptionalUrl(data, 'repoUrl', 300)
+        && data.featured is bool
+        && data.published is bool
+        && isValidSortOrder(data.sortOrder)
+        && isValidOptionalString(data, 'seoTitle', 120)
+        && isValidOptionalString(data, 'seoDescription', 280)
+        && isValidIsoDate(data.updatedAt)
+        && isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidTestimonial(data) {
+      return data.keys().hasAll([
+          'authorName', 'company', 'quote', 'published', 'sortOrder', 'updatedAt', 'ownerId'
+        ])
+        && data.keys().hasOnly([
+          'authorName', 'authorRole', 'company', 'quote', 'projectTitle',
+          'rating', 'sortOrder', 'published', 'updatedAt', 'ownerId'
+        ])
+        && isValidString(data.authorName, 1, 80)
+        && isValidOptionalString(data, 'authorRole', 80)
+        && isValidString(data.company, 1, 80)
+        && isValidString(data.quote, 1, 800)
+        && isValidOptionalString(data, 'projectTitle', 120)
+        && (!('rating' in data) || (data.rating is int && data.rating >= 1 && data.rating <= 5))
+        && isValidSortOrder(data.sortOrder)
+        && data.published is bool
+        && isValidIsoDate(data.updatedAt)
+        && isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidFaq(data) {
+      return data.keys().hasAll([
+          'question', 'answer', 'published', 'sortOrder', 'updatedAt', 'ownerId'
+        ])
+        && data.keys().hasOnly([
+          'question', 'answer', 'sortOrder', 'published', 'updatedAt', 'ownerId'
+        ])
+        && isValidString(data.question, 1, 220)
+        && isValidString(data.answer, 1, 1200)
+        && isValidSortOrder(data.sortOrder)
+        && data.published is bool
+        && isValidIsoDate(data.updatedAt)
+        && isValidString(data.ownerId, 1, 128);
+    }
+
+    function isValidInquiryUpdate(data) {
+      return data.keys().hasAll([
+          'name', 'email', 'message', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'email', 'company', 'serviceInterest', 'budgetRange',
+          'timeline', 'message', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ])
+        && data.status in ['new', 'in_review', 'replied', 'archived']
+        && isValidOptionalString(data, 'adminNotes', 1500)
+        && isValidIsoDate(data.updatedAt);
+    }
+
+    match /siteConfig/{docId} {
+      allow get, list: if isAdmin();
+      allow delete: if isAdmin() && docId == 'main';
+      allow create, update: if isAdmin() && docId == 'main' && isValidSiteConfig(request.resource.data);
+    }
+
+    match /services/{serviceId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isAdmin() && isValidService(request.resource.data) && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAdmin() && isValidService(request.resource.data) && canKeepOrAdoptOwner();
+    }
+
+    match /projects/{projectId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isAdmin() && isValidProject(request.resource.data) && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAdmin() && isValidProject(request.resource.data) && canKeepOrAdoptOwner();
+    }
+
+    match /testimonials/{testimonialId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isAdmin() && isValidTestimonial(request.resource.data) && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAdmin() && isValidTestimonial(request.resource.data) && canKeepOrAdoptOwner();
+    }
+
+    match /faqs/{faqId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if isAdmin() && isValidFaq(request.resource.data) && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isAdmin() && isValidFaq(request.resource.data) && canKeepOrAdoptOwner();
+    }
+
+    match /inquiries/{inquiryId} {
+      allow get, list, delete: if isAdmin();
+      allow create: if false;
+      allow update: if isAdmin()
+        && isValidInquiryUpdate(request.resource.data)
+        && areImmutableFieldsUnchanged(['name', 'email', 'company', 'serviceInterest', 'budgetRange', 'timeline', 'message', 'createdAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt']);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
